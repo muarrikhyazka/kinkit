@@ -125,10 +125,7 @@ func groupThousands(s, sep, decSep string) string {
 }
 
 func alertText(category string, threshold int, spent, budget int64, monthLabel, currency string, rates map[string]float64) string {
-	pct := 0
-	if budget > 0 {
-		pct = int(spent * 100 / budget)
-	}
+	pct := budgetPct(spent, budget)
 	s, b := formatAlertAmount(spent, currency, rates), formatAlertAmount(budget, currency, rates)
 	if threshold >= 100 {
 		return fmt.Sprintf("Kinkit budget alert: %s is OVER budget for %s. Spent %s of %s (%d%%).", category, monthLabel, s, b, pct)

@@ -146,6 +146,7 @@
       report: {
         totalIncome: toInt(r.total_income), budgetedExpenses: toInt(r.budgeted_expenses),
         savings: toInt(r.savings), leftForBudgeting: toInt(r.left_for_budgeting),
+        incomeActual: toInt(r.income_actual),
         expenses: []
       },
       trend: [],
@@ -596,12 +597,14 @@
     var html = pages[state.page]();
     // Only replay the slide-in animation when the page actually changes.
     var key = state.page + '/' + pages.length;
-    if (key !== lastPageKey) {
+    var fresh = key !== lastPageKey;
+    if (fresh) {
       body.innerHTML = '<div class="page">' + html + '</div>';
       lastPageKey = key;
     } else {
       body.firstChild.innerHTML = html;
     }
+    mountGauges(body, fresh);
     if (d.board) updateClock();
   }
 
@@ -614,6 +617,73 @@
     var w = ratio === null || isNaN(ratio) ? 0 : Math.max(0, Math.min(1, ratio));
     return '<div class="bar' + (thick ? ' thick' : '') + '"' + (track ? ' style="background:' + track + '"' : '') + '><div style="width:' + (w * 100).toFixed(1) + '%;background:' + color + '"></div></div>';
   }
+  // Budget gauge (Pattern 1): a 180 degree arc drawn with createElementNS.
+  // Same geometry as tv/flutter: stroke is 14% of the arc diameter.
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var GAUGE = { W: 320, H: 180, CX: 160, CY: 150, R: 128, SW: 36 };
+  function reduceMotion() {
+    try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) { return false; }
+  }
+  function cssTransitions() {
+    var st = document.documentElement.style;
+    return 'transition' in st || 'WebkitTransition' in st;
+  }
+  function svgEl(name, attrs) {
+    var el = document.createElementNS(SVG_NS, name);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) el.setAttribute(k, attrs[k]);
+    return el;
+  }
+  function gaugeTone(ratio) { return ratio > 1 ? '#f87171' : (ratio >= 0.8 ? '#fbbf24' : '#818cf8'); }
+  function buildGauge(spent, budget, animate) {
+    var G = GAUGE, hasBudget = budget > 0, ratio = hasBudget ? spent / budget : 0;
+    var pct = Math.round(ratio * 100);
+    var len = Math.PI * G.R;
+    var arc = 'M ' + (G.CX - G.R) + ' ' + G.CY + ' A ' + G.R + ' ' + G.R + ' 0 0 1 ' + (G.CX + G.R) + ' ' + G.CY;
+    var animated = !!animate && !reduceMotion() && cssTransitions();
+    var wrap = document.createElement('div');
+    wrap.className = 'gauge' + (animated ? ' anim' : '');
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + G.W + ' ' + G.H, role: 'img', 'class': 'gauge-svg',
+      'aria-label': hasBudget ? 'Spent ' + fmt(spent) + ' of ' + fmt(budget) + ' budget, ' + pct + ' percent'
+        : 'Spent ' + fmt(spent) + '. No budget set'
+    });
+    svg.appendChild(svgEl('path', { d: arc, fill: 'none', stroke: '#262d47', 'stroke-width': G.SW, 'stroke-linecap': 'round' }));
+    if (hasBudget) {
+      var f = Math.max(0, Math.min(1, ratio)), end = len * (1 - f);
+      var fill = svgEl('path', { d: arc, fill: 'none', stroke: gaugeTone(ratio), 'stroke-width': G.SW, 'stroke-linecap': 'round',
+        'stroke-dasharray': len + ' ' + len, 'stroke-dashoffset': animated ? len : end, 'class': 'gauge-fill' });
+      svg.appendChild(fill);
+      if (animated) setTimeout(function () { fill.setAttribute('stroke-dashoffset', String(end)); }, 40);
+    }
+    var centre = document.createElement('div');
+    centre.className = 'gauge-centre';
+    centre.setAttribute('aria-hidden', 'true');
+    centre.innerHTML = '<div class="gauge-cap">Spent this month</div><div class="gauge-amt' + (fmt(spent).length > 11 ? ' long' : '') + '">' + esc(fmt(spent)) + '</div>' +
+      '<div class="gauge-sub">' + (hasBudget ? pct + '% of budget' : 'No budget set') + '</div>';
+    wrap.appendChild(svg);
+    wrap.appendChild(centre);
+    return wrap;
+  }
+  // Replaces the gauge placeholders that pageOverview() writes into the page markup.
+  function mountGauges(root, animate) {
+    var slots = root.querySelectorAll ? root.querySelectorAll('.gauge-slot') : [];
+    for (var i = 0; i < slots.length; i++) {
+      var s = slots[i];
+      s.parentNode.replaceChild(buildGauge(toInt(s.getAttribute('data-spent')), toInt(s.getAttribute('data-budget')), animate), s);
+    }
+  }
+  function gaugeCol(caption, value, cls) {
+    return '<div class="gauge-col"><div class="gauge-val' + (cls ? ' ' + cls : '') + '">' + esc(value) + '</div>' +
+      '<div class="gauge-cap">' + esc(caption) + '</div></div>';
+  }
+  // Bar with rounded top corners only; the base sits flat on the axis (Pattern 3).
+  function topRoundedBar(x, y, w, h, r, fill) {
+    if (h <= 0) return '';
+    var rr = Math.min(r, w / 2, h);
+    return '<path d="M' + x + ' ' + (y + h) + ' V' + (y + rr) + ' Q' + x + ' ' + y + ' ' + (x + rr) + ' ' + y +
+      ' H' + (x + w - rr) + ' Q' + (x + w) + ' ' + y + ' ' + (x + w) + ' ' + (y + rr) + ' V' + (y + h) + ' Z" fill="' + fill + '"/>';
+  }
+
   // widget board: 12-column flow grid scaled to fit the screen (same rules as
   // react/src/WidgetBoard.jsx and tv/flutter lib/src/board_page.dart)
   // Widget colours (react/src/widgetColors.js): '#rrggbb' fill per widget, '#rrggbb' board backdrop.
@@ -717,23 +787,23 @@
     return html;
   }
   function pageOverview(d) {
-    var r = d.report, spent = totalSpent(r), left = r.budgetedExpenses - spent;
+    var r = d.report, spent = totalSpent(r), left = r.budgetedExpenses > 0 ? r.budgetedExpenses - spent : 0;
     var pct = r.budgetedExpenses > 0 ? Math.round(spent * 100 / r.budgetedExpenses) + '% of budget' : null;
     var top = topExpenses(r, 5);
     var html = '<div class="row cards">' +
-      card('Income', fmt(r.totalIncome), '#4ade80') +
+      card('Income', fmt(r.totalIncome), '#4ade80', 'Left to budget ' + fmt(r.leftForBudgeting)) +
       card('Budget', fmt(r.budgetedExpenses), '#818cf8') +
       card('Spent', fmt(spent), spent > r.budgetedExpenses && r.budgetedExpenses > 0 ? '#f87171' : '#fbbf24', pct) +
       card('Savings', fmt(r.savings), '#c4b5fd') + '</div>';
     html += '<div class="row panels">';
-    html += '<div class="panel" style="flex:4;-webkit-flex:4"><div class="panel-title">This month</div><div class="panel-body kv-big">' +
-      '<div class="k">Left to budget</div><div class="v ' + (r.leftForBudgeting >= 0 ? 'c-pos' : 'c-neg') + '">' + esc(fmt(r.leftForBudgeting)) + '</div>' +
-      '<div class="k">' + (left >= 0 ? 'Budget remaining' : 'Over budget by') + '</div><div class="v ' + (left >= 0 ? 'c-pos' : 'c-neg') + '">' + esc(fmt(Math.abs(left))) + '</div>' +
-      '<div class="full"></div>' +
-      (r.budgetedExpenses > 0 ? bar(spent / r.budgetedExpenses, colorFor(spent / r.budgetedExpenses, spent), true) +
-        '<div class="muted" style="font-size:26px;margin-top:8px">Spent ' + esc(fmt(spent)) + ' of ' + esc(fmt(r.budgetedExpenses)) + '</div>' : '') +
-      '</div></div>';
-    html += '<div class="panel" style="flex:5;-webkit-flex:5"><div class="panel-title">Top expenses</div><div class="panel-body">';
+    var cols = r.budgetedExpenses > 0 ? gaugeCol('Budgeted', fmt(r.budgetedExpenses)) +
+      gaugeCol(left >= 0 ? 'Left' : 'Over by', fmt(Math.abs(left)), left >= 0 ? 'c-pos' : 'c-neg') : '';
+    html += '<div class="panel" style="flex:6;-webkit-flex:6"><div class="panel-title">This month</div><div class="panel-body gauge-body">' +
+      '<div class="gauge-slot" data-spent="' + spent + '" data-budget="' + r.budgetedExpenses + '"></div>' +
+      '<div class="gauge-cols">' + cols +
+      gaugeCol('Income received', fmt(r.incomeActual)) +
+      '</div></div></div>';
+    html += '<div class="panel" style="flex:4;-webkit-flex:4"><div class="panel-title">Top expenses</div><div class="panel-body">';
     if (!top.length) html += '<div class="empty">' + MASCOT_THINK + 'No spending yet this month</div>';
     for (var i = 0; i < top.length; i++) {
       html += '<div class="exp-row"><span class="name">' + esc(top[i].name) + '</span><span class="amt">' + esc(fmt(top[i].realization)) + '</span></div>';
@@ -781,8 +851,8 @@
     for (var j = 0; j < t.length; j++) {
       var cx = left + slot * j + slot / 2;
       var hi = plotH * t[j].income / maxY, he = plotH * t[j].expense / maxY;
-      svg += '<rect x="' + (cx - bw - 6) + '" y="' + (top + plotH - hi) + '" width="' + bw + '" height="' + hi + '" rx="8" fill="#4ade80"/>';
-      svg += '<rect x="' + (cx + 6) + '" y="' + (top + plotH - he) + '" width="' + bw + '" height="' + he + '" rx="8" fill="#fbbf24"/>';
+      svg += topRoundedBar(cx - bw - 6, top + plotH - hi, bw, hi, 14, '#4ade80');
+      svg += topRoundedBar(cx + 6, top + plotH - he, bw, he, 14, '#fbbf24');
       var cur = t[j].year === d.year && t[j].month === d.month;
       svg += '<text x="' + cx + '" y="' + (H - 16) + '" fill="' + (cur ? '#f1f3f8' : '#9ca3af') + '" font-size="30" font-weight="' +
         (cur ? 800 : 500) + '" text-anchor="middle">' + MONTHS[t[j].month - 1] + '</text>';

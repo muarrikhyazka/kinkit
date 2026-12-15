@@ -148,8 +148,6 @@ export default function Members() {
   const myRole = data?.me?.role || user?.role
   const canManage = !!data?.can_manage
   const members = (data?.members || []).filter(m => !hidden.has(m.id))
-  const kids = members.filter(m => m.role === 'kid')
-  const kidsWithMoney = kids.filter(k => Number(k.allowance_monthly) > 0 || Number(k.chore_earned_month) > 0)
 
   function remove(m) {
     hide(m.id)
@@ -216,18 +214,6 @@ export default function Members() {
               <p className="muted">You are the only member so far. Use Add member to give your partner, kids or anyone else in the household their own login, points and badges.</p>
             )}
           </div>
-
-          {kidsWithMoney.length > 0 && (
-            <div className="card">
-              <h2>Allowances ({data.month})</h2>
-              {kidsWithMoney.map(k => (
-                <div key={k.id} className="allowance-row">
-                  <strong>{k.display_name}</strong>
-                  <AllowanceBar member={k} />
-                </div>
-              ))}
-            </div>
-          )}
         </>
       )}
 

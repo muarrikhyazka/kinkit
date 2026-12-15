@@ -47,7 +47,7 @@ The page is English only, like the app UI. There is no language toggle, and `mai
 
 ## Configure
 
-All "Start free", "Sign in" and "Docs" links (on both pages) get their URL from a single constant at the top of `main.js`:
+All "Start free", "Log in" and "Docs" links (on both pages) get their URL from a single constant at the top of `main.js`:
 
 ```js
 var APP_URL = '';                                   // '' = same origin; or 'https://app.kinkit.app'
@@ -120,8 +120,8 @@ The page should only claim what the code does. When a feature changes, find its 
 | Dashboards: Week / Month / Year / Across Years; Custom tab with chosen charts, drag-to-reorder; "Hide large" | `react/src/pages/Dashboard.jsx`, `react/src/pages/CustomDashboard.jsx`, `backend-go/dashboard_layout.go`, `backend-go/reports.go` |
 | Export to PDF | `react/src/pages/Dashboard.jsx` ("Export PDF" uses `window.print()` with print CSS in `react/src/index.css`) |
 | Multi-currency display: IDR, USD, EUR, GBP, SGD, MYR, JPY, AUD, INR; daily rates; stored in IDR | `CURRENCY_OPTIONS` in `react/src/pages/Setup.jsx`, `backend-go/fx.go` |
-| Household, members sign in with their own email; the family admin or a parent adds, edits and removes members under Settings › Members | `react/src/pages/Members.jsx`, `mobile/lib/screens/settings_screen.dart` (read-only list), `backend-go/family.go`, `backend-go/auth.go` |
-| Roles: Family Admin, Parent, Kid (own entries only), Viewer (read-only) | `backend-go/family.go`, role gating in `react/src/routes.jsx` |
+| Household, members log in with their own email; the family admin or a parent adds, edits and removes members under Settings › Members | `react/src/pages/Members.jsx`, `mobile/lib/screens/settings_screen.dart` (read-only list), `backend-go/family.go`, `backend-go/auth.go` |
+| Roles: Family admin, Parent, Kid (own entries only), Viewer (read-only) | `backend-go/family.go`, role gating in `react/src/routes.jsx` |
 | Kid monthly allowance with spent-this-month meter (set under Settings › Members) | `react/src/pages/Members.jsx` (`allowance_monthly`), `mobile/lib/screens/settings_screen.dart`, `backend-go/family.go` |
 | Undo for everyday deletes; big removals (a whole list, an import, a widget board, a TV link, a receipt, a repeating activity) still ask first | `react/src/Toast.jsx`; `window.confirm` in `Lists.jsx`, `ImportExport.jsx`, `Widgets.jsx`, `TVTokens.jsx`, `Receipts.jsx`, `Calendar.jsx` |
 | Starter categories / income sources on signup | `seedDefaults` in `backend-go/auth.go` |

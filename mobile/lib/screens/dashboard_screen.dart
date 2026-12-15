@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../util/dates.dart';
 import '../util/money.dart';
 import '../widgets/async_view.dart';
+import '../widgets/budget_gauge.dart';
 import '../widgets/k_app_bar.dart';
 import '../widgets/mascot.dart';
 import '../widgets/month_picker.dart';
@@ -133,15 +134,11 @@ class _DashboardBody extends ConsumerWidget {
                 children: [
                   Text('Budget used', style: TextStyle(fontWeight: FontWeight.w600, color: p.text)),
                   const SizedBox(height: 10),
-                  KProgressBar(
-                    value: report.expenseActual / report.budgetedExpenses,
-                    over: report.expenseActual > report.budgetedExpenses,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${money.format(report.expenseActual)} of ${money.format(report.budgetedExpenses)}'
-                    ' (${(report.expenseActual / report.budgetedExpenses * 100).round()}%)',
-                    style: TextStyle(fontSize: 12, color: p.muted),
+                  BudgetGauge(
+                    spent: report.expenseActual,
+                    budgeted: report.budgetedExpenses,
+                    income: report.incomeActual,
+                    format: money.format,
                   ),
                 ],
               ),

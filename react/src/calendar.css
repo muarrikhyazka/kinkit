@@ -7,9 +7,13 @@
 .cal-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin-bottom: var(--s-3); }
 .cal-title { font-size: var(--fs-lg); font-weight: 700; margin: 0; flex: 1 1 auto; min-width: 8rem; }
 .cal-nav { display: inline-flex; gap: var(--s-1); align-items: center; }
-.cal-seg { display: inline-flex; background: var(--surface-2); border-radius: var(--r-md); padding: 2px; }
-.cal-seg button { background: transparent; color: var(--muted); border: 0; padding: .3rem .7rem; border-radius: var(--r-sm); font-size: var(--fs-sm); font-weight: 600; min-height: 32px; }
-.cal-seg button[aria-pressed="true"] { background: var(--card); color: var(--text); box-shadow: var(--shadow-1); }
+/* segmented control (same look as the tab strips in index.css) */
+.cal-seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 4px; }
+.cal-seg button { flex: 0 0 auto; background: transparent; color: var(--muted); border: 0; height: 40px; padding: 0 var(--s-3); border-radius: var(--r-pill); font-size: var(--fs-sm); font-weight: 600; white-space: nowrap; min-height: 0; }
+.cal-seg button:hover:not(:disabled) { filter: none; color: var(--text); background: var(--surface-2); }
+.cal-seg button[aria-pressed="true"] { background: var(--chrome-active-bg); color: var(--primary); }
+.cal-seg button[aria-pressed="true"]:hover:not(:disabled) { color: var(--primary); background: var(--chrome-active-bg); }
+[data-theme="senior"] .cal-seg { border-width: 2px; }
 .cal-layers { display: flex; gap: var(--s-3); flex-wrap: wrap; font-size: var(--fs-sm); margin-bottom: var(--s-3); }
 .cal-layers label { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; }
 
@@ -39,6 +43,18 @@
 .cal-more { font-size: var(--fs-xs); color: var(--muted); padding: 0 5px; }
 .cal-dots { display: none; gap: 3px; padding: 0 4px; flex-wrap: wrap; }
 .cal-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--cal-indigo)); }
+
+/* day strip: the Mon-Sun week of the day view, picks the day */
+.day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--s-1); margin-bottom: var(--s-3); }
+.day-strip-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: var(--s-1) 0; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); min-width: 0; }
+.day-strip-day:not(.sel):hover:not(:disabled) { filter: none; background: var(--surface-2); }
+.day-strip-day.sel:hover:not(:disabled) { background: var(--primary-fill-hover); border-color: var(--primary-fill-hover); }
+.day-strip-day .ds-dow { font-size: var(--fs-xs); color: var(--muted); font-weight: 500; }
+.day-strip-day .ds-num { font-size: var(--fs-lg); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.day-strip-day.today:not(.sel) .ds-num { color: var(--primary); }
+.day-strip-day.today:not(.sel)::after { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--primary); }
+.day-strip-day.sel { background: var(--primary-fill); border-color: var(--primary-fill); color: var(--on-primary); }
+.day-strip-day.sel .ds-dow { color: var(--on-primary); }
 
 /* week / day time grid */
 .cal-time { border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card); overflow: hidden; }

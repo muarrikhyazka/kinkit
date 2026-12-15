@@ -91,7 +91,7 @@ const PLATFORMS = ['telegram', 'discord', 'slack', 'matrix']
 function SetupSteps({ meta }) {
   return (
     <details className="field-gap">
-      <summary style={{ cursor: 'pointer' }}>How to set up {meta.label}</summary>
+      <summary>How to set up {meta.label}</summary>
       <ol style={{ margin: '.5rem 0 0', paddingLeft: '1.2rem' }}>
         {meta.steps.map((st, i) => <li key={i} style={{ marginBottom: '.3rem' }}>{st}</li>)}
       </ol>

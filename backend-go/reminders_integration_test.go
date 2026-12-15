@@ -534,6 +534,10 @@ func TestTodayEndpointAndDigest(t *testing.T) {
 	if c, ok := keys["coming_up"]; !ok || !strings.Contains(c.Items[0].Title, "Grandma") {
 		t.Fatalf("coming up: %+v", res.Sections)
 	}
+	// The detail carries the date and the time once; the web must not add the due time again.
+	if d := keys["coming_up"].Items[0].Detail; strings.Count(d, ":") != 1 || strings.Count(d, " · ") != 1 {
+		t.Fatalf("coming up detail should be one date and one time, got %q", d)
+	}
 	if _, ok := keys["test_failing"]; ok {
 		t.Fatal("failing provider leaked into sections")
 	}

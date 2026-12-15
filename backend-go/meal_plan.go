@@ -58,65 +58,65 @@ type mealSide struct {
 var mealProteins = []mealDishGroup{
 	{"Chicken", []string{"chicken", "ayam"}, []mealDish{
 		{Name: "Lemon roast chicken"},
-		{Name: "Grilled chicken with herbs"},
+		{Name: "Grilled chicken with herbs", Keys: []string{"kecap"}},
 		{Name: "Chicken pot pie"},
-		{Name: "Crispy fried chicken", Fried: true},
-		{Name: "Chicken curry"},
+		{Name: "Crispy fried chicken", Fried: true, Keys: []string{"tepung"}},
+		{Name: "Chicken curry", Keys: []string{"opor", "woku", "rica", "lengkuas", "santan"}},
 	}},
 	{"Fish", []string{"fish", "salmon", "tuna", "cod", "mackerel", "ikan", "tongkol", "lele", "kembung", "nila"}, []mealDish{
-		{Name: "Baked salmon with lemon"},
+		{Name: "Baked salmon with lemon", Keys: []string{"pepes"}},
 		{Name: "Fish and chips", Fried: true},
-		{Name: "Tuna pasta bake"},
+		{Name: "Tuna pasta bake", Keys: []string{"pindang"}},
 		{Name: "Grilled mackerel"},
 		{Name: "Fish pie"},
 	}},
 	{"Tofu & tempeh", []string{"tofu", "tempeh", "tahu", "tempe"}, []mealDish{
-		{Name: "Tofu stir-fry"},
-		{Name: "Crispy fried tofu", Fried: true},
+		{Name: "Tofu stir-fry", Keys: []string{"orek"}},
+		{Name: "Crispy fried tofu", Fried: true, Keys: []string{"tepung"}},
 		{Name: "Tempeh burgers"},
-		{Name: "Baked tofu with soy glaze"},
+		{Name: "Baked tofu with soy glaze", Keys: []string{"kecap", "semur"}},
 		{Name: "Tofu and vegetable curry"},
 	}},
 	{"Eggs", []string{"egg", "eggs", "telur"}, []mealDish{
-		{Name: "Spanish omelette"},
-		{Name: "Shakshuka"},
+		{Name: "Spanish omelette", Keys: []string{"dadar"}},
+		{Name: "Shakshuka", Keys: []string{"balado", "sambal"}},
 		{Name: "Vegetable frittata"},
-		{Name: "Egg fried rice", Fried: true},
+		{Name: "Egg fried rice", Fried: true, Keys: []string{"kecap"}},
 		{Name: "Cheese and onion quiche", Keys: []string{"cheese", "onion"}},
 	}},
 	{"Prawns & squid", []string{"prawn", "prawns", "shrimp", "squid", "calamari", "udang", "cumi"}, []mealDish{
-		{Name: "Garlic butter prawns", Keys: []string{"garlic"}},
-		{Name: "Fried calamari", Fried: true},
+		{Name: "Garlic butter prawns", Keys: []string{"garlic", "pete", "tiram"}},
+		{Name: "Fried calamari", Fried: true, Keys: []string{"tepung"}},
 		{Name: "Prawn linguine"},
 		{Name: "Shrimp tacos"},
 	}},
 	{"Beef", []string{"beef", "mince", "steak", "daging", "sapi"}, []mealDish{
-		{Name: "Beef stew"},
+		{Name: "Beef stew", Keys: []string{"semur", "rendang", "empal"}},
 		{Name: "Spaghetti bolognese"},
 		{Name: "Cottage pie"},
 		{Name: "Beef burgers"},
-		{Name: "Roast beef"},
+		{Name: "Roast beef", Keys: []string{"lada", "hitam"}},
 	}},
 }
 
 var mealVeggies = []mealSide{
 	{"Steamed broccoli", []string{"broccoli", "brokoli"}},
-	{"Garlic green beans", []string{"green beans", "beans", "buncis"}},
+	{"Garlic green beans", []string{"green beans", "beans", "buncis", "kacang panjang"}},
 	{"Spinach salad", []string{"spinach", "bayam"}},
 	{"Creamed spinach", []string{"spinach", "bayam"}},
 	{"Honey glazed carrots", []string{"carrot", "carrots", "wortel"}},
 	{"Coleslaw", []string{"cabbage", "kol"}},
-	{"Garden salad", []string{"lettuce", "salad", "daun"}},
+	{"Garden salad", []string{"lettuce", "salad", "daun", "lalapan", "pecel", "gado"}},
 	{"Sauteed greens", []string{"greens", "kale", "kangkung", "sawi"}},
 	{"Stir-fried bok choy", []string{"bok choy", "pak choi", "sawi"}},
 	{"Bean sprout salad", []string{"bean sprouts", "sprouts", "tauge"}},
 	{"Buttered peas", []string{"peas", "kacang"}},
-	{"Roasted vegetables", []string{"vegetables", "sayur"}},
+	{"Roasted vegetables", []string{"vegetables", "sayur", "capcay", "urap", "oseng"}},
 	{"Corn on the cob", []string{"corn", "jagung"}},
 	{"Mashed potatoes", []string{"potato", "potatoes", "kentang"}},
 	{"Roasted cauliflower", []string{"cauliflower"}},
 	{"Grilled asparagus", []string{"asparagus"}},
-	{"Minestrone soup", []string{"beans", "vegetables", "sayur"}},
+	{"Minestrone soup", []string{"beans", "vegetables", "sayur", "sop", "asem", "lodeh", "bening"}},
 	{"Ratatouille", []string{"eggplant", "zucchini", "tomato", "terong", "tomat"}},
 }
 
@@ -152,7 +152,9 @@ var (
 		return m
 	}()
 
-	// Unions of the catalog keys, used to sort a promo into protein or side.
+	// Unions of the group-level (protein) and side keys, used to sort a promo
+	// into protein or side. Dish-level keys (cheese, onion, garlic, seasonings)
+	// stay out: "onion" or "garlic bread" is not a protein promo.
 	promoProteinWords = proteinKeyUnion()
 	promoVeggieWords  = sideKeyUnion()
 )
@@ -196,10 +198,13 @@ func uniqueKeys(lists ...[]string) []string {
 	return out
 }
 
+// proteinKeyUnion is the union of the group-level keys only. It already holds
+// the Indonesian promo words the old list had (ayam, daging, ikan, telur,
+// udang, tahu, tempe, lele, tongkol, cumi); the catalog test pins that.
 func proteinKeyUnion() []string {
 	var lists [][]string
-	for _, e := range buildMealEntries() {
-		lists = append(lists, e.keys)
+	for _, g := range mealProteins {
+		lists = append(lists, g.Keys)
 	}
 	return uniqueKeys(lists...)
 }

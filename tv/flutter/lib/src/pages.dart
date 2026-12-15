@@ -1,6 +1,7 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import 'budget_gauge.dart';
 import 'mascot.dart';
 import 'models.dart';
 import 'money.dart';
@@ -101,14 +102,20 @@ class OverviewPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = data.report;
     final spent = r.totalSpent;
-    final budgetLeft = r.budgetedExpenses - spent;
     final top = r.topExpenses(5);
     final pctOfBudget = r.budgetedExpenses > 0 ? (spent * 100 / r.budgetedExpenses).round() : null;
     return Column(children: [
       SizedBox(
         height: 112,
         child: Row(children: [
-          Expanded(child: _StatCard(label: 'Income', value: money.format(r.totalIncome), color: TvColors.positive)),
+          Expanded(
+            child: _StatCard(
+              label: 'Income',
+              value: money.format(r.totalIncome),
+              color: TvColors.positive,
+              sub: 'Left to budget ${money.format(r.leftForBudgeting)}',
+            ),
+          ),
           const SizedBox(width: 14),
           Expanded(child: _StatCard(label: 'Budget', value: money.format(r.budgetedExpenses), color: TvColors.primary)),
           const SizedBox(width: 14),
@@ -128,28 +135,20 @@ class OverviewPage extends StatelessWidget {
       Expanded(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
-            flex: 4,
+            flex: 6,
             child: _Panel(
               title: 'This month',
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _kv('Left to budget', money.format(r.leftForBudgeting),
-                    r.leftForBudgeting >= 0 ? TvColors.positive : TvColors.negative),
-                const SizedBox(height: 12),
-                _kv(budgetLeft >= 0 ? 'Budget remaining' : 'Over budget by', money.format(budgetLeft.abs()),
-                    budgetLeft >= 0 ? TvColors.positive : TvColors.negative),
-                const Spacer(),
-                if (r.budgetedExpenses > 0) ...[
-                  _Bar(ratio: spent / r.budgetedExpenses, color: ratioColor(spent / r.budgetedExpenses, spent), height: 14),
-                  const SizedBox(height: 4),
-                  Text('Spent ${money.format(spent)} of ${money.format(r.budgetedExpenses)}',
-                      style: const TextStyle(fontSize: 13, color: TvColors.muted)),
-                ],
-              ]),
+              child: BudgetGauge(
+                budgeted: r.budgetedExpenses,
+                spent: spent,
+                income: r.incomeActual,
+                money: money,
+              ),
             ),
           ),
           const SizedBox(width: 14),
           Expanded(
-            flex: 5,
+            flex: 4,
             child: _Panel(
               title: 'Top expenses',
               child: top.isEmpty
@@ -176,31 +175,21 @@ class OverviewPage extends StatelessWidget {
       ),
     ]);
   }
-
-  Widget _kv(String k, String v, Color c) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(k, style: const TextStyle(fontSize: 14, color: TvColors.muted)),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(v, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: c)),
-        ),
-      ]);
 }
 
 class _Bar extends StatelessWidget {
-  const _Bar({required this.ratio, required this.color, this.height = 10});
+  const _Bar({required this.ratio, required this.color});
   final double ratio;
   final Color color;
-  final double height;
 
   @override
   Widget build(BuildContext context) {
     final r = ratio.isNaN ? 0.0 : (ratio < 0 ? 0.0 : (ratio > 1 ? 1.0 : ratio));
     return ClipRRect(
-      borderRadius: BorderRadius.circular(height),
+      borderRadius: BorderRadius.circular(10),
       child: SizedBox(
         width: double.infinity,
-        height: height,
+        height: 10,
         child: Stack(children: [
           const Positioned.fill(child: ColoredBox(color: Color(0xFF232842))),
           FractionallySizedBox(widthFactor: r, heightFactor: 1, child: ColoredBox(color: color)),
@@ -348,13 +337,13 @@ class TrendPage extends StatelessWidget {
                     toY: t[i].income.toDouble(),
                     color: TvColors.positive,
                     width: 26,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
                   ),
                   BarChartRodData(
                     toY: t[i].expense.toDouble(),
                     color: TvColors.warning,
                     width: 26,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(13)),
                   ),
                 ]),
             ],

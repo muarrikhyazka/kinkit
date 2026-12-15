@@ -173,7 +173,7 @@ export default function Layout() {
               </div>
             </div>
           )}
-          <button className="icon-btn collapse-toggle" onClick={() => setCollapsed(c => !c)} title={collapsed ? 'Expand' : 'Collapse'} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}>
+          <button className="icon-btn collapse-toggle" onClick={() => setCollapsed(c => !c)} title={collapsed ? 'Expand sidebar' : 'Collapse to icons'} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar to icons'} aria-expanded={!collapsed}>
             {collapsed ? <IconExpand /> : <IconCollapse />}
           </button>
         </div>
@@ -243,7 +243,7 @@ export default function Layout() {
 
       {!game && (
       <button type="button" className="sidebar-hide-toggle" onClick={() => setHidden(h => !h)}
-        title={hidden ? 'Show sidebar (Ctrl+B)' : 'Hide sidebar (Ctrl+B)'} aria-label={hidden ? 'Show sidebar' : 'Hide sidebar'}
+        title={hidden ? 'Show sidebar (Ctrl+B)' : 'Hide sidebar (Ctrl+B)'} aria-label={hidden ? 'Show sidebar' : 'Hide sidebar completely'}
         aria-expanded={!hidden} aria-controls="sidebar" aria-keyshortcuts="Control+B Meta+B">
         <IconMenu width={18} height={18} aria-hidden="true" />
       </button>

@@ -8,7 +8,7 @@ import Modal from '../Modal.jsx'
 import PageHeader from '../PageHeader.jsx'
 import { SkeletonCard } from '../Skeleton.jsx'
 import { IconPlus, IconChevronLeft, IconChevronRight, IconBell } from '../icons.jsx'
-import { MonthGrid, TimeGrid, DayRows, Agenda } from '../CalendarViews.jsx'
+import { MonthGrid, TimeGrid, DayRows, Agenda, DayStrip } from '../CalendarViews.jsx'
 import {
   ACTIVITY_COLORS, WEEKDAY_SHORT, WEEKDAY_NUMS, addDays, addMonths, startOfWeek, monthGridDays, toItems, monthTitle, dayTitle,
   parseISO, toISO, zoned, itemTime,
@@ -31,8 +31,14 @@ function titleFor(view, cursor) {
   if (view === 'month') return monthTitle(cursor)
   if (view === 'day') return dayTitle(cursor)
   const [a, b] = rangeFor(view, cursor)
-  const f = d => parseISO(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  return `${f(a)} – ${f(b)} ${parseISO(b).getFullYear()}`
+  const opts = { day: 'numeric', month: 'short', year: 'numeric' }
+  // "23 to 29 Nov 2026" in one month, "23 Nov to 29 Nov 2026" across two. The locale picks the order and the shared parts.
+  try {
+    return new Intl.DateTimeFormat(undefined, opts).formatRange(parseISO(a), parseISO(b)).replace(/[\s\u2009]*\u2013[\s\u2009]*/g, ' to ')
+  } catch {
+    const f = d => parseISO(d).toLocaleDateString(undefined, opts)
+    return `${f(a)} to ${f(b)}`
+  }
 }
 
 /** Calendar: family activities (Google-Calendar style) + the reminders overlay. */
@@ -113,7 +119,12 @@ export default function Calendar() {
             </>
           )}
           {view === 'week' && <TimeGrid days={weekDays} items={items} today={today} nowMin={nowMin} onOpenDay={openDay} onOpen={setOpen} />}
-          {view === 'day' && <TimeGrid days={[cursor]} items={items} today={today} nowMin={nowMin} onOpen={setOpen} />}
+          {view === 'day' && (
+            <>
+              <DayStrip cursor={cursor} selected={cursor} today={today} onSelect={d => { setCursor(d); setSelected(d) }} />
+              <TimeGrid days={[cursor]} items={items} today={today} nowMin={nowMin} onOpen={setOpen} />
+            </>
+          )}
           {view === 'agenda' && <div className="card"><Agenda from={cursor} days={30} items={items} today={today} onOpen={setOpen} /></div>}
         </>
       )}

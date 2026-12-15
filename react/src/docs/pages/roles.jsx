@@ -8,7 +8,7 @@ export const summary = 'Family admin, Parent, Kid and Viewer: who can do what.'
 export function Content() {
   return (
     <>
-      <p>A Kinkit account is a <strong>household</strong>. Whoever signed up is its <strong>Family Admin</strong>. Under <strong>Settings › Members</strong> the family admin or a parent adds members with their email and a temporary password (they can change it later under <strong>Settings › Your account</strong>). Each member logs in with their own email.</p>
+      <p>A Kinkit account is a <strong>household</strong>. Whoever signed up is its <strong>Family admin</strong>. Under <strong>Settings › Members</strong> the family admin or a parent adds members with their email and a temporary password (they can change it later under <strong>Settings › Your account</strong>). Each member logs in with their own email.</p>
 
       <H2>The four roles</H2>
       <ul>

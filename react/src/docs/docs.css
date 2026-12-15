@@ -288,6 +288,8 @@
   .dx-search-field { height: 44px; }
   .dx-toc-inline a, .dx-crumbs a, .dx-foot a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
   .dx-crumbs a, .dx-brand { min-width: 44px; }
+  /* 44x44 hit area around the "#"; negative margins hold the heading's line box and width where they were */
+  .dx-anchor { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -10px -26px -10px calc(.45em - 8px); vertical-align: middle; }
 }
 @media (max-width: 420px) {
   .dx-brand > span:not(.dx-brand-docs) { display: none; }

@@ -15,8 +15,9 @@ html, body { margin: 0; height: 100%; background: #0b0e1a; color: #f1f3f8; overf
 
 .muted { color: #9ca3af; }
 .brand { font-weight: 700; font-size: 52px; color: #fff; line-height: 1; }
-/* Purple chrome bar (web --chrome-*): #4F46E5 -> #4338CA, white wordmark + white logo tile,
-   lavender #E0E7FF secondary text. Same as tv/flutter TvBrandBar. */
+/* Flat indigo brand bar (DESIGN.md: the TV keeps it although the web chrome is white now):
+   #4F46E5, white wordmark + white logo tile, lavender #E0E7FF secondary text.
+   Same as tv/flutter TvBrandBar. */
 .chrome-bar { background: #4f46e5; border-radius: 28px; padding: 0 28px; }
 .chrome-bar .muted { color: #e0e7ff; }
 /* Logo: inline copy of brand/kinkit-logo.svg. */
@@ -156,8 +157,20 @@ html, body { margin: 0; height: 100%; background: #0b0e1a; color: #f1f3f8; overf
   .mk-img, .mk-shadow, .mk-wave-once .mk-img { -webkit-animation: none; animation: none; }
 }
 
-.kv-big .k { font-size: 28px; color: #9ca3af; }
-.kv-big .v { font-size: 60px; font-weight: 800; margin-bottom: 24px; white-space: nowrap; }
+/* Budget gauge (buildGauge in app.js; same geometry as tv/flutter). Track #262d47, fill #818cf8 / #fbbf24 / #f87171. */
+.gauge-body { -webkit-justify-content: center; justify-content: center; }
+.gauge { position: relative; width: 600px; max-width: 100%; margin: 0 auto; }
+.gauge-svg { display: block; width: 100%; height: auto; }
+.gauge-centre { position: absolute; left: 0; right: 0; bottom: 19%; text-align: center; }
+.gauge-cap { font-size: 28px; color: #9ca3af; }
+.gauge-amt { font-size: 56px; font-weight: 700; line-height: 1.15; color: #f1f3f8; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+.gauge-amt.long { font-size: 48px; }
+.gauge-sub { font-size: 28px; color: #9ca3af; margin-top: 4px; }
+.gauge-cols { display: -webkit-flex; display: flex; margin-top: 16px; }
+.gauge-col { -webkit-flex: 1; flex: 1; text-align: center; min-width: 0; }
+.gauge-val { font-size: 44px; font-weight: 600; color: #f1f3f8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gauge.anim .gauge-fill { -webkit-transition: stroke-dashoffset .4s ease-out; transition: stroke-dashoffset .4s ease-out; }
 .exp-row { -webkit-flex: 1; flex: 1; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
   font-size: 36px; border-bottom: 2px solid #262d47; }
 .exp-row .name { -webkit-flex: 1; flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 20px; }

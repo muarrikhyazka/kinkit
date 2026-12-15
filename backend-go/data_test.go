@@ -371,6 +371,9 @@ func TestTVTokenAccess(t *testing.T) {
 	if len(data.Trend) != 6 || data.Report["expenses_list"] == nil || data.Trend[5]["expense"] != float64(15000) {
 		t.Fatalf("tv data shape: %+v", data)
 	}
+	if _, ok := data.Report["income_actual"].(float64); !ok {
+		t.Fatalf("tv data: report.income_actual missing: %+v", data.Report)
+	}
 	if data.HouseholdName == nil {
 		t.Fatalf("tv data: household_name missing")
 	}

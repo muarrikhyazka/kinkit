@@ -1,0 +1,118 @@
+/* Budget gauge. Sits inside a .card; sets no card chrome of its own. */
+
+.budget-gauge-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.budget-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-4);
+  width: 100%;
+}
+
+.budget-gauge-dial {
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 320px;
+}
+
+.budget-gauge-dial svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.budget-gauge-track,
+.budget-gauge-fill {
+  fill: none;
+  stroke-width: 28;
+  stroke-linecap: round;
+}
+
+.budget-gauge-track {
+  stroke: var(--border);
+}
+
+.budget-gauge-fill {
+  stroke: var(--primary);
+  transition: stroke-dashoffset 400ms ease-out;
+}
+
+.budget-gauge-fill.is-warning { stroke: var(--warning); }
+.budget-gauge-fill.is-danger { stroke: var(--danger); }
+
+.budget-gauge-centre {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 0 var(--s-3);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.budget-gauge-caption,
+.budget-gauge-note {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.budget-gauge-amount {
+  color: var(--text);
+  font-size: clamp(1.25rem, 8cqi, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.budget-gauge-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+  width: 100%;
+  margin: 0;
+  text-align: center;
+}
+
+.budget-gauge-stats.no-budget {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.budget-gauge-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-width: 0;
+}
+
+.budget-gauge-stats dt {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.budget-gauge-stats dd {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.budget-gauge-stats dd.is-over {
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .budget-gauge-fill { transition: none; }
+}

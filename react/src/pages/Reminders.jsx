@@ -57,7 +57,8 @@ export const REMINDER_TEMPLATES = [
   { key: 'sheets', title: 'Change bed sheets & towels', category: 'laundry', kind: 'weekly', interval: 2, weekdays: [5], time_of_day: '10:00' },
   { key: 'curtains', title: 'Wash the curtains', category: 'laundry', kind: 'weekly', interval: 2, weekdays: [5], time_of_day: '09:00' },
   { key: 'trash', title: 'Take out the trash', category: 'cleaning', kind: 'weekly', weekdays: [2, 5], time_of_day: '19:00' },
-  { key: 'plants', title: 'Water the plants', category: 'home_maintenance', kind: 'daily', time_of_day: '07:00' },
+  // `icon` overrides the category icon in the template list: the set has no plant, so the plain bell beats a wrench
+  { key: 'plants', title: 'Water the plants', category: 'home_maintenance', icon: 'other', kind: 'daily', time_of_day: '07:00' },
   { key: 'bathroom', title: 'Clean the bathroom', category: 'cleaning', kind: 'weekly', weekdays: [6], time_of_day: '09:00' },
   { key: 'meals', title: "Plan next week's meals", category: 'cooking', kind: 'weekly', weekdays: [4], time_of_day: '20:30' },
   { key: 'groceries', title: 'Weekly grocery run', category: 'groceries', kind: 'weekly', weekdays: [6], time_of_day: '08:00' },
@@ -480,7 +481,7 @@ export default function Reminders() {
                 <li key={t.key}>
                   <button type="button" className={`rem-template ${added ? 'added' : ''}`} onClick={() => setEditing({ template: t })}
                     aria-label={`Add reminder: ${t.title}, ${previewSchedule(fromTemplate(t))}${added ? ' (already added)' : ''}`}>
-                    <span className={`rem-cat-ico cat-${t.category}`} aria-hidden="true"><CategoryIcon id={t.category} width={18} height={18} /></span>
+                    <span className={`rem-cat-ico cat-${t.category}`} aria-hidden="true"><CategoryIcon id={t.icon || t.category} width={18} height={18} /></span>
                     <span className="rem-template-text">
                       <strong>{t.title}</strong>
                       <span>{previewSchedule(fromTemplate(t))}</span>

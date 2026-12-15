@@ -15,7 +15,7 @@ export function Content() {
       <Steps>
         <li>Open the app and choose <strong>Don&apos;t have an account? Sign up</strong>.</li>
         <li>Enter your email, an optional <strong>Name</strong> and a password of at least 8 characters.</li>
-        <li>Press <strong>Create household</strong>. You are logged in and become the <strong>Family Admin</strong> of a brand-new household.</li>
+        <li>Press <strong>Create household</strong>. You are logged in and become the <strong>Family admin</strong> of a brand-new household.</li>
         <li>Follow the <strong>Getting started</strong> checklist on the <strong>Today</strong> page: set up categories, set a budget, log a first expense. Then add your family under <strong>Settings › Members</strong>.</li>
       </Steps>
 

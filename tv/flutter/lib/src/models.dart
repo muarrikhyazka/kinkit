@@ -50,6 +50,7 @@ class TvReport {
     required this.savings,
     required this.leftForBudgeting,
     required this.expenses,
+    this.incomeActual = 0,
   });
 
   factory TvReport.fromJson(Map<String, dynamic> j) => TvReport(
@@ -58,13 +59,15 @@ class TvReport {
         savings: _int(j['savings']),
         leftForBudgeting: _int(j['left_for_budgeting']),
         expenses: _list(j['expenses_list']).map(TvExpense.fromJson).toList(),
+        incomeActual: _int(j['income_actual']),
       );
 
-  final int totalIncome;
+  final int totalIncome; // planned income this month
   final int budgetedExpenses;
   final int savings;
   final int leftForBudgeting;
   final List<TvExpense> expenses;
+  final int incomeActual; // income actually received this month (0 from an older server)
 
   /// Sum of realization across categories = actual spending this month.
   int get totalSpent => expenses.fold(0, (s, e) => s + e.realization);

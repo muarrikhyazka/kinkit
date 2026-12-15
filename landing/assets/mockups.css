@@ -189,17 +189,13 @@
 /* TV layout (big, glanceable, dark; matches the TV viewer) */
 .m-tv { height: 100%; padding: 5% 6%; display: flex; flex-direction: column; gap: 7%; font-size: 11px; background: #0f1220; color: #e7e9f0; }
 .m-tv-head { display: flex; justify-content: space-between; align-items: center; gap: 1em; }
-.m-tv-head b { font-size: 1.6em; display: inline-flex; align-items: center; gap: .5em; }
+.m-tv-head b { font-size: 1.6em; display: inline-flex; align-items: center; gap: .5em; white-space: nowrap; }
 .m-tv-head span { color: #a0a7b8; font-size: .95em; }
 .m-tv-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4%; }
 .m-tv-nums div { background: #171b2d; border: 1px solid #2a3049; border-radius: 10px; padding: 9% 10%; }
 .m-tv-nums small { display: block; color: #a0a7b8; font-size: .85em; margin-bottom: .5em; }
 .m-tv-nums strong { font-size: 2em; font-weight: 700; letter-spacing: -.02em; }
 .m-tv-nums .g { color: #4ade80; }
-.m-tv-bar { display: flex; flex-direction: column; gap: .7em; }
-.m-tv-bar .track { height: 1em; border-radius: 999px; background: #2a3049; overflow: hidden; }
-.m-tv-bar .track i { display: block; width: 68%; height: 100%; background: #818cf8; border-radius: inherit; }
-.m-tv-bar span { color: #c7cbd6; font-size: .95em; }
 .m-tv-foot { margin-top: auto; display: flex; justify-content: space-between; color: #8b90a0; font-size: .8em; }
 .m-live { display: inline-flex; align-items: center; gap: .45em; }
 .m-live::before { content: ""; width: .65em; height: .65em; border-radius: 50%; background: #4ade80; }

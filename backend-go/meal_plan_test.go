@@ -148,6 +148,59 @@ func TestMealPlanEnglishInputs(t *testing.T) {
 	}
 }
 
+// Seasonings and side dishes that used to match through Indonesian dish names
+// must still be accepted as must-use ingredients, not reported as missing.
+func TestMealPlanIndonesianSeasoningInputs(t *testing.T) {
+	start, _ := time.Parse("2006-01-02", "2026-11-23")
+	// some ingredients (kecap) belong to several groups, so check the planned dish carries the key
+	for _, ing := range []string{"kecap", "lengkuas", "opor", "rica", "pete", "tiram", "pepes", "pindang", "orek", "tepung",
+		"balado", "dadar", "rendang", "empal", "lada"} {
+		q := generateMealPlan(start, []string{ing}, nil)
+		if len(q.Missing) != 0 {
+			t.Errorf("%q reported missing: %v", ing, q.Missing)
+			continue
+		}
+		got := false
+		for _, d := range q.Days {
+			got = got || slices.Contains(mealKeysByName[d.Protein], ing)
+		}
+		if !got {
+			t.Errorf("%q should force a dish that carries it: %+v", ing, q.Days)
+		}
+	}
+	for _, ing := range []string{"capcay", "urap", "lalapan", "gado", "lodeh", "bening", "kacang panjang"} {
+		if q := generateMealPlan(start, []string{ing}, nil); len(q.Missing) != 0 {
+			t.Errorf("side %q reported missing: %v", ing, q.Missing)
+		}
+	}
+	if q := generateMealPlan(start, []string{"unobtainium"}, nil); len(q.Missing) != 1 {
+		t.Errorf("an unknown ingredient should still be missing: %v", q.Missing)
+	}
+}
+
+// Dish-level keys (cheese, onion, garlic, seasonings) must not turn a promo
+// into a protein promo; only the group-level keys do.
+func TestMealPromoSortingUsesGroupKeysOnly(t *testing.T) {
+	for _, w := range []string{"cheese", "onion", "garlic", "kecap", "pete"} {
+		if slices.Contains(promoProteinWords, w) {
+			t.Errorf("promoProteinWords must not hold dish-level key %q", w)
+		}
+	}
+	start, _ := time.Parse("2006-01-02", "2026-11-23")
+	for _, name := range []string{"Fresh Onion 1kg", "Garlic Bread", "Cheddar Cheese Slices"} {
+		p := generateMealPlan(start, nil, []mealPromo{{Store: "Superindo", Name: name, Price: "Rp10.000", Link: "x"}})
+		for _, d := range p.Days {
+			if d.Promo != nil {
+				t.Errorf("%q should not attach to a dish: day %s promo %+v protein %s", name, d.Day, d.Promo, d.Protein)
+			}
+		}
+	}
+	p := generateMealPlan(start, nil, []mealPromo{{Store: "Superindo", Name: "Ayam Fillet 500g", Price: "Rp25.000", Link: "x"}})
+	if len(p.Promos) == 0 {
+		t.Errorf("a chicken promo should still match: %+v", p)
+	}
+}
+
 func TestMealCatalogShape(t *testing.T) {
 	indonesian := []string{"ayam", "ikan", "tahu", "tempe", "telur", "udang", "cumi", "daging", "sapi", "tongkol", "lele", "kembung", "nila",
 		"goreng", "bakar", "tumis", "sayur", "bayam", "kangkung", "sawi", "buncis", "tauge", "brokoli", "wortel", "kol", "kacang", "jagung",

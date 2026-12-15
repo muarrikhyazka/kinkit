@@ -7,8 +7,8 @@ import '../theme.dart';
 import 'gamification_badge.dart';
 import 'kinkit_logo.dart';
 
-/// App bar used by every top-level screen: the purple chrome (web top bar)
-/// with the white logo tile, a white title and the family name
+/// App bar used by every top-level screen: the flat indigo bar (the web chrome is
+/// white now) with the white logo tile, a white title and the family name
 /// (`household_name` from /api/me) underneath in lavender, plus the
 /// points/streak chip (tap opens Family & achievements, like the web sidebar
 /// badge).

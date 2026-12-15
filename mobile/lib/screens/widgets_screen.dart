@@ -11,6 +11,7 @@ import '../state/providers.dart';
 import '../theme.dart';
 import '../widgets/async_view.dart';
 import '../widgets/color_picker_sheet.dart';
+import '../widgets/segmented_tabs.dart';
 import '../widgets/widget_colors.dart';
 
 /// Widgets (web: /widgets, backend-go/widgets.go): boards of widgets (clock,
@@ -88,18 +89,15 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 32),
               children: [
-                Wrap(spacing: 8, children: [
-                  for (final b in list)
-                    ChoiceChip(
-                      label: Text(b.name),
-                      selected: b.id == board.id,
-                      onSelected: (_) => setState(() {
-                        _activeId = b.id;
-                        _draft = null;
-                        _draftBg = null;
-                      }),
-                    ),
-                ]),
+                SegmentedTabs(
+                  labels: [for (final b in list) b.name],
+                  selected: list.indexWhere((b) => b.id == board.id),
+                  onSelected: (i) => setState(() {
+                    _activeId = list[i].id;
+                    _draft = null;
+                    _draftBg = null;
+                  }),
+                ),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, runSpacing: 4, children: [
                   if (_draft == null) ...[

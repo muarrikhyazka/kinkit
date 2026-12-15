@@ -50,7 +50,7 @@ When the server can't be reached, the last data stays on screen with an
 
 ### Look (both apps, kept in sync)
 
-- Header: a purple bar (#4F46E5 to #4338CA, like the web top bar) with the white logo tile, a white
+- Header: a flat indigo bar (#4F46E5; the web chrome is white now, the TV keeps the brand bar per DESIGN.md) with the white logo tile, a white
   "Kinkit" wordmark, and the family name, month and date in #E0E7FF. The pairing screen uses the
   same bar for "Kinkit TV".
 - Kiki the mascot: idle and waving on the pairing screen; "thinking" in the no-data states
@@ -163,7 +163,8 @@ No cookies and no custom headers; the token goes in the query string. `401` mean
                                    //   rows: [{title, detail?, done?, alert?, amount? (IDR), pct? 0-100}]}}; clock and note
                                    //   are drawn by the client (clock from the device, note from layout.text)
   "report": {
-    "total_income": 25000000,      // int, IDR      -> "Income" card
+    "total_income": 25000000,      // int, IDR      -> "Income" card (the plan: budget_income)
+    "income_actual": 23500000,     // int, IDR, income received this month (total_income is the plan)
     "budgeted_expenses": 15000000, // int, IDR      -> "Budget" card, % of budget
     "savings": 4000000,            // int, IDR      -> "Savings" card
     "left_for_budgeting": 6000000, // int, IDR      -> "Left to budget"

@@ -28,6 +28,11 @@ Warm, practical and calm, like a well-run home. It's on the family's side, not a
 - Dark tokens, shared by web and phone: surface #151517 on page #0B0B0D, text and focus primary #818CF8, hover #A5B4FC, success #4ADE80, danger #F87171, warning #FBBF24. Filled controls keep #4F46E5 (danger #DC2626, success #15803D) with white text, so a primary fill is never white on #818CF8 (2.98:1).
 - TV: the viewers use navy surfaces (#0B0E1A page, #151A2E cards) because they mirror `TVView.jsx`, not the web dark theme (the landing dark page is navy too). They share the dark primary #818CF8 for text and fills of bars. The focused control is #4F46E5 with white text and a white ring (6.29:1).
 
+## Icons
+
+- One single-weight outline set (`react/src/icons.jsx`, 1.8px round stroke on a 24px grid). It looks like the common thin-stroke libraries, and we say so: it was kept so that Kiki and the logo house are the only filled marks in the product (third-party logos such as Telegram and Discord are the one exception), not because it is a house style.
+- Relevance beats the set. An icon is chosen for what it shows, and when nothing fits (there is no plant glyph, so "Water the plants" gets the plain bell) the neutral reminder icon is used instead of a wrong one.
+
 ## Type
 
 - Inter where the device has it, falling back to system UI (no web fonts are downloaded). It was chosen for clear numerals at small sizes and good Indonesian text rendering.
@@ -39,9 +44,18 @@ Warm, practical and calm, like a well-run home. It's on the family's side, not a
 ## Composition
 
 - Spacing: 4/8/12/16/24/32 (48/64/96 between landing sections).
-- Radii: 6/10/14, plus pill for chips and progress bars only.
+- Radii: 6/10/14, plus pill for chips, segmented tabs and progress or bar fills only.
 - Shadows: two. `shadow-1` is for resting cards, and `shadow-2` is only for floating layers (modal, popover, toast) and the landing's device mockups.
 - Lists and rows are preferred over card grids. Each landing section is laid out for its content (editorial feature groups, a timeline, device row, download list) rather than repeating one template.
+
+## Patterns
+
+Borrowed from a fintech case study and recoloured with our own tokens, so they stay flat and indigo.
+
+- **Budget gauge:** a 180 degree arc with the spent amount in the centre and three columns under it (Budgeted, Left or Over by, Income received). Fill is primary under 80%, warning to 100%, danger above. With no budget it shows the track and "No budget set". Same geometry on web, phone, both TV viewers and the landing mockups.
+- **Segmented tabs:** one pill track, the active segment is a primary tint with bold primary text. Used for section tabs and view switchers.
+- **Pill bars:** single-series bar charts round their tops and fade every bar but the highlighted one (the busiest week) to 30%.
+- **Day strip:** seven days with the selected one filled primary. Only where it really picks the day (web calendar Day view); never as decoration.
 
 ## Motion
 

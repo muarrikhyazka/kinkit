@@ -111,7 +111,7 @@ kbd, code {
 
 .skip-link {
   position: absolute; left: var(--s-3); top: -60px; z-index: 100;
-  background: #fff; color: #4338ca; padding: var(--s-2) var(--s-4); border-radius: var(--r-md); font-weight: 600;
+  background: #fff; color: #4338ca; display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s-4); border-radius: var(--r-md); font-weight: 600;
 }
 .skip-link:focus { top: var(--s-3); }
 
@@ -155,7 +155,7 @@ kbd, code {
 .nav { display: flex; align-items: center; gap: var(--s-4); min-height: 64px; }
 .brand { display: inline-flex; align-items: center; min-height: 44px; gap: var(--s-3); font-weight: 700; font-size: var(--fs-lg); color: #fff; letter-spacing: -.01em; }
 .brand:hover { color: #fff; }
-.brand svg { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 2px 6px rgba(20,16,80,.25); }
+.brand svg { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
 .nav-links { display: flex; align-items: center; gap: var(--s-1); margin: 0 0 0 auto; padding: 0; list-style: none; }
 .nav-links a { display: block; white-space: nowrap; padding: var(--s-2) var(--s-2); border-radius: var(--r-md); color: rgba(255,255,255,.88); font-weight: 500; font-size: var(--fs-sm); }
 .nav-links a:hover { color: #fff; background: var(--chrome-hover); }
@@ -405,7 +405,7 @@ kbd, code {
 .footer-brand svg { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 0 0 1px var(--border); }
 .footer-about p { color: var(--muted); font-size: var(--fs-sm); max-width: 26em; margin-top: var(--s-3); }
 .footer-links ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--s-5); }
-.footer-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
+.footer-links a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; color: var(--text); font-size: var(--fs-sm); font-weight: 500; }
 .footer-links a:hover { color: var(--primary); }
 .footer-bottom { margin-top: var(--s-6); padding-top: var(--s-5); border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-3); color: var(--muted); font-size: var(--fs-sm); }
 
@@ -511,3 +511,31 @@ kbd, code {
   .site-header, .menu-btn { display: none; }
   .js .reveal { opacity: 1; transform: none; }
 }
+
+/* Budget gauge inside the device mockups. Lives here because assets/mockups.css holds the rest of the mock. */
+.m-gauge-dial { position: relative; width: 52%; margin: 0 auto; }
+.m-gauge-dial svg { display: block; width: 100%; height: auto; overflow: visible; }
+.m-gauge-dial path { fill: none; stroke-width: 20; stroke-linecap: round; }
+.m-gauge-track { stroke: var(--m-track); }
+.m-gauge-fill { stroke: var(--m-primary); }
+.m-gauge-centre {
+  position: absolute; left: 0; right: 0; bottom: 2%;
+  display: flex; flex-direction: column; align-items: center; gap: .2em; text-align: center;
+}
+.m-gauge-centre small { font-size: .68em; font-weight: 500; color: var(--m-muted); }
+.m-gauge-centre strong { font-size: 1.9em; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; white-space: nowrap; }
+.m-gauge-centre em { font-style: normal; font-size: .68em; color: var(--m-muted); }
+.m-gauge-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5em; margin-top: .8em; text-align: center; }
+.m-gauge-cols b { display: block; font-size: 1.5em; font-weight: 600; white-space: nowrap; }
+.m-gauge-cols span { display: block; font-size: .68em; color: var(--m-muted); }
+.hero-visual .device-laptop .screen { aspect-ratio: 16 / 11; }
+.m-phone .m-gauge { padding: .7em .6em .6em; }
+.m-phone .m-gauge-dial { width: 74%; }
+.m-phone .m-gauge-centre strong { font-size: 1.35em; }
+.m-phone .m-gauge-cols { gap: .3em; margin-top: .6em; }
+.m-phone .m-gauge-cols b { font-size: 1.1em; }
+.m-tv .m-gauge-dial { width: 50%; }
+.m-tv .m-gauge-centre strong { font-size: 1.5em; }
+.m-tv .m-gauge-track { stroke: #2a3049; }
+.m-tv .m-gauge-fill { stroke: #818cf8; }
+.m-tv .m-gauge-centre small, .m-tv .m-gauge-centre em, .m-tv .m-gauge-cols span { color: #a0a7b8; }

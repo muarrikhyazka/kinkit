@@ -38,3 +38,20 @@ Amber (#FBBF24) is used only for the coin.
 - The SVG files and the `DEFS`/`POSES` block in `Mascot.jsx` hold identical markup; if you change
   the art, update both and re-render the PNGs (e.g. `rsvg-convert -w 512 -h 512 brand/mascot.svg -o react/public/mascot/mascot-512.png`).
 - Keep it purposeful: use Kiki in a few moments (greeting, empty state, celebration), not on every page.
+
+## Toppi (concept study)
+
+`toppi/` holds a second mascot concept, a jar-shaped budget companion, with a full character board
+(`toppi/index.html`) and generated SVGs. It does not replace Kiki and is not wired into any surface yet.
+
+## Nesti (concept study)
+
+`nesti/` holds a third mascot concept, a blue tit that saves toward goals, with its own character board
+(`nesti/index.html`) and generated SVGs. It sits beside Toppi, replaces nothing and is not wired into any surface yet.
+
+## Pouchie and the Kiki board (concept studies)
+
+`pouchie/` holds a fourth mascot concept, a kangaroo whose pouch carries lists, reminders, the calendar and
+the meal plan. `kiki/` holds a character board for Kiki itself: the four shipped poses unchanged, plus
+proposed faces, poses and styles. Neither folder replaces or edits `mascot*.svg`, and nothing is wired into
+any surface yet. Shared board code lives in `board_kit.py`.

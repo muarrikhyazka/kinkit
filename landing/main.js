@@ -1,5 +1,5 @@
 /* Kinkit landing page: small, dependency-free enhancements.
- *  - points every "Start free" / "Sign in" link at the app (APP_URL below)
+ *  - points every "Start free" / "Log in" link at the app (APP_URL below)
  *  - mobile menu, sticky-header shadow, scroll reveal, Kiki in-view motion, one-open-at-a-time FAQ
  *  - nothing language-specific: the page is English only, like the app UI
  * The page works fully without JavaScript; this only adds polish.

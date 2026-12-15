@@ -80,17 +80,9 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.family_restroom),
                   title: const Text('Family name'),
-                  isThreeLine: me?.role == 'owner',
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (me?.householdName.trim().isNotEmpty ?? false) ? me!.householdName : 'Not set',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.text),
-                      ),
-                      if (me?.role == 'owner')
-                        Text('Rename it on the web under Settings', style: TextStyle(color: p.muted)),
-                    ],
+                  subtitle: Text(
+                    (me?.householdName.trim().isNotEmpty ?? false) ? me!.householdName : 'Not set',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.text),
                   ),
                 ),
                 ListTile(
@@ -101,8 +93,11 @@ class SettingsScreen extends ConsumerWidget {
                 ),
                 ListTile(
                   leading: const Icon(Icons.laptop_outlined),
-                  title: const Text('Categories, adding members, bots, import/export'),
-                  subtitle: Text('Manage these on the web at $server', style: TextStyle(color: p.muted)),
+                  title: const Text('Change these on the web'),
+                  subtitle: Text(
+                    'Family name, currency, categories and accounts: $server, in Settings > Categories & accounts. Bots and import/export are in Settings there too.',
+                    style: TextStyle(color: p.muted),
+                  ),
                 ),
               ],
             ),
@@ -131,14 +126,23 @@ class SettingsScreen extends ConsumerWidget {
 /// "Kinkit 1.3.0" read from the installed build, so it never drifts from
 /// pubspec.yaml. Shows nothing while loading or when the platform plugin is
 /// missing (widget tests).
-class _VersionLine extends StatelessWidget {
+class _VersionLine extends StatefulWidget {
   const _VersionLine();
+
+  @override
+  State<_VersionLine> createState() => _VersionLineState();
+}
+
+class _VersionLineState extends State<_VersionLine> {
+  // Created once: a future built inside build() restarts on every rebuild and
+  // makes the line flicker.
+  late final Future<PackageInfo> _info = PackageInfo.fromPlatform();
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return FutureBuilder<PackageInfo>(
-      future: PackageInfo.fromPlatform(),
+      future: _info,
       builder: (context, snap) {
         final info = snap.data;
         if (info == null) return const SizedBox.shrink();
@@ -197,8 +201,8 @@ class _MembersSection extends ConsumerWidget {
               ),
               subtitle: Text([
                 _roleLabel(m.role),
-                if (canSeeMoney) 'spent ${money.format(m.spentThisMonth)}',
-                if (m.allowanceMonthly != null && canSeeMoney) 'allowance ${money.format(m.allowanceMonthly!)}',
+                if (canSeeMoney || m.isMe) 'spent ${money.format(m.spentThisMonth)}',
+                if (m.allowanceMonthly != null && (canSeeMoney || m.isMe)) 'allowance ${money.format(m.allowanceMonthly!)}',
               ].join(' · ')),
             ),
           Padding(

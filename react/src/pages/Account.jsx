@@ -52,7 +52,7 @@ export default function Account() {
       <PageHeader title="Your account" />
       <div className="card">
         <p>
-          Signed in as <strong>{user?.display_name}</strong> ({user?.username}) · <RoleBadge role={user?.role || 'owner'} />
+          Signed in as <strong>{user?.display_name}</strong> ({user?.username}){user?.role && <> · <RoleBadge role={user.role} /></>}
         </p>
       </div>
       <div className="card">

@@ -16,6 +16,8 @@ export function ThemeProvider({ children }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
+    // The browser bar follows the in-app theme, not the OS setting. Only dark has a dark chrome.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#151517' : '#ffffff')
     localStorage.setItem(THEME_KEY, theme)
   }, [theme])
 

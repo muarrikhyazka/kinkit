@@ -74,7 +74,7 @@ class Me {
         householdName: asString(j['household_name']),
       );
 
-  /// owner (Family Admin)/parent run the household (budget edits, family management).
+  /// owner (Family admin)/parent run the household (budget edits, family management).
   bool get canManage => role == 'owner' || role == 'parent';
 
   /// Everyone but kids may see income / budget / savings (routes.jsx READERS).

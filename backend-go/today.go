@@ -227,6 +227,15 @@ func todayComingUpProvider(ctx context.Context, app *App, aid int64, m memberInf
 	return sec, nil
 }
 
+// budgetPct is spent/budget as a whole percent, rounded half up like the web
+// Dashboard's Math.round. A zero or negative budget gives 0.
+func budgetPct(spent, budget int64) int {
+	if budget <= 0 {
+		return 0
+	}
+	return int((spent*200 + budget) / (budget * 2))
+}
+
 // todayBudgetProvider: spent vs budget for the household-local month and
 // the category furthest over budget. Not shown to kids.
 func todayBudgetProvider(ctx context.Context, app *App, aid int64, m memberInfo, day time.Time) (*TodaySection, error) {
@@ -257,7 +266,7 @@ func todayBudgetProvider(ctx context.Context, app *App, aid int64, m memberInfo,
 	f := func(v int64) string { return formatAlertAmount(v, currency, rates) }
 	sec := &TodaySection{Key: "budget", Title: "Budget", Items: []TodayItem{}}
 	if budget > 0 {
-		pct := spent * 100 / budget
+		pct := budgetPct(spent, budget)
 		sec.Summary = fmt.Sprintf("Spent %s of %s this month (%d%%)", f(spent), f(budget), pct)
 		left := budget - spent
 		detail := f(left) + " left"

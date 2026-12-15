@@ -30,7 +30,7 @@ class KinkitPalette extends ThemeExtension<KinkitPalette> {
   final Color onPrimary;
   final Color dangerLight;
 
-  /// App bar / chrome (web --chrome-*): purple bar, white text, lavender
+  /// App bar chrome: flat indigo bar, white text, lavender
   /// secondary text.
   final Color chrome;
   final Color onChrome;
@@ -275,7 +275,8 @@ ThemeData buildTheme(Brightness brightness) {
       labelMedium: tab(text.labelMedium),
       labelSmall: tab(text.labelSmall),
     ),
-    // Purple chrome like the web top bar / sidebar; light status bar icons.
+    // Flat indigo app bar (DESIGN.md: the phone bar stays indigo while the web
+    // chrome is white); light status bar icons.
     appBarTheme: AppBarTheme(
       backgroundColor: p.chrome,
       foregroundColor: p.onChrome,
@@ -288,16 +289,17 @@ ThemeData buildTheme(Brightness brightness) {
       titleTextStyle: TextStyle(color: p.onChrome, fontSize: 20, fontWeight: FontWeight.w700),
       systemOverlayStyle: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
     ),
-    // Tab bars only sit inside the purple app bar.
+    // Body tab bars: a primary-tint pill behind the selected tab, no divider.
+    // A tab bar inside the indigo app bar sets its own on-indigo colours.
     tabBarTheme: TabBarThemeData(
-      labelColor: p.onChrome,
-      unselectedLabelColor: p.chromeSoft,
-      indicatorColor: p.onChrome,
-      indicatorSize: TabBarIndicatorSize.label,
+      labelColor: p.primary,
+      unselectedLabelColor: p.muted,
+      indicator: BoxDecoration(color: p.primaryLight, borderRadius: BorderRadius.circular(999)),
+      indicatorSize: TabBarIndicatorSize.tab,
       dividerColor: Colors.transparent,
       labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-      overlayColor: WidgetStatePropertyAll(p.onChrome.withValues(alpha: 0.12)),
+      overlayColor: WidgetStatePropertyAll(p.surface2),
     ),
     cardTheme: CardThemeData(
       color: p.card,
@@ -361,11 +363,24 @@ ThemeData buildTheme(Brightness brightness) {
         textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
+    // Pill track; the selected segment takes the primary tint with primary,
+    // semi-bold text (the state is never shown by colour alone).
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(Size(48, 40)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 12)),
         side: WidgetStatePropertyAll(BorderSide(color: p.borderStrong)),
-        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: md)),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? p.primaryLight : Colors.transparent,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? p.primary : p.muted,
+        ),
+        overlayColor: WidgetStatePropertyAll(p.surface2),
+        textStyle: WidgetStateProperty.resolveWith(
+          (s) => TextStyle(fontSize: 14, fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500),
+        ),
       ),
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(

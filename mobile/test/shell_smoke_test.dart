@@ -144,6 +144,8 @@ void main() {
     // Money: every sub-tab
     await tester.tap(find.text('Money').last);
     await settle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await settle();
     expect(find.text('Top expenses', skipOffstage: false), findsOneWidget);
     for (final tab in ['Spending', 'Income', 'Budget', 'Goals']) {
       await tester.tap(find.widgetWithText(Tab, tab));

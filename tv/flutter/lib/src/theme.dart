@@ -20,15 +20,15 @@ class TvColors {
   static const warning = Color(0xFFFBBF24);
   static const focus = Color(0xFFFFFFFF);
 
-  /// Purple chrome (web --chrome-*): header bar #4F46E5 -> #4338CA, white
-  /// wordmark, lavender secondary text.
+  /// Flat indigo brand bar (DESIGN.md: the TV keeps it although the web chrome
+  /// is white now): #4F46E5, white wordmark, lavender secondary text.
   static const chrome = Color(0xFF4F46E5);
   static const onChrome = Color(0xFFFFFFFF);
   static const chromeSoft = Color(0xFFE0E7FF);
 }
 
-/// The purple header bar with the white logo tile and white "Kinkit"
-/// wordmark (web top bar / sidebar). [trailing] sits on the right.
+/// The flat indigo header bar with the white logo tile and white "Kinkit"
+/// wordmark. [trailing] sits on the right.
 class TvBrandBar extends StatelessWidget {
   const TvBrandBar({super.key, required this.wordmark, required this.logo, this.children = const [], this.height = 52});
   final String wordmark;

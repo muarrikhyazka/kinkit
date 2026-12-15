@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { IconBell } from './icons.jsx'
 import {
-  WEEKDAY_SHORT, monthGridDays, itemsOnDay, itemTime, layoutDay, dayShort, parseISO, fmtMin, addDays,
+  WEEKDAY_SHORT, monthGridDays, itemsOnDay, itemTime, layoutDay, dayShort, dayTitle, parseISO, fmtMin, addDays, startOfWeek,
 } from './calendar.js'
 import './calendar.css'
 
@@ -42,6 +42,26 @@ export function MonthGrid({ cursor, items, today, selected, onSelect, onOpen, ma
               </span>
             )}
           </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** Monday-to-Sunday strip of the week containing `cursor`; tapping a day calls `onSelect`. */
+export function DayStrip({ cursor, selected, today, onSelect }) {
+  const start = startOfWeek(cursor)
+  return (
+    <div className="day-strip" role="group" aria-label="Pick a day">
+      {Array.from({ length: 7 }, (_, i) => addDays(start, i)).map(d => {
+        const isSel = d === selected
+        const isToday = d === today
+        return (
+          <button key={d} type="button" className={`day-strip-day ${isSel ? 'sel' : ''} ${isToday ? 'today' : ''}`}
+            aria-pressed={isSel} aria-current={isToday ? 'date' : undefined} aria-label={dayTitle(d)} onClick={() => onSelect(d)}>
+            <span className="ds-dow">{parseISO(d).toLocaleDateString(undefined, { weekday: 'short' })}</span>
+            <span className="ds-num">{Number(d.slice(8))}</span>
+          </button>
         )
       })}
     </div>

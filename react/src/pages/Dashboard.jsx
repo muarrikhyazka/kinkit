@@ -5,6 +5,7 @@ import { useApi } from '../useApi'
 import { categoryColor, seriesColor } from '../categoryColor'
 import PieChart from '../PieChart.jsx'
 import BarChart from '../BarChart.jsx'
+import BudgetGauge from '../Gauge.jsx'
 import LineChart from '../LineChart.jsx'
 import PageHeader from '../PageHeader.jsx'
 import StatCard from '../StatCard.jsx'
@@ -13,9 +14,9 @@ import { SkeletonStats, SkeletonCard } from '../Skeleton.jsx'
 import CustomDashboard from './CustomDashboard.jsx'
 import { ChevronLink } from '../ChevronLink.jsx'
 
-const TABS = ['Across Years', 'Year', 'Month', 'Week', 'Custom']
+const TABS = ['Across years', 'Year', 'Month', 'Week', 'Custom']
 // Which period control each tab needs in the page header.
-const TAB_PERIOD = { 'Across Years': null, Year: 'year', Month: 'month', Week: 'month', Custom: 'month' }
+const TAB_PERIOD = { 'Across years': null, Year: 'year', Month: 'month', Week: 'month', Custom: 'month' }
 const TAB_KEY = 'kinkit_dashboard_tab'
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
@@ -75,7 +76,7 @@ export default function Dashboard() {
       </div>
 
       <div id="dash-panel" role="tabpanel" aria-labelledby={tabId(tab)}>
-        {tab === 'Across Years' && <YearsTab />}
+        {tab === 'Across years' && <YearsTab />}
         {tab === 'Year' && <YearTab />}
         {tab === 'Month' && <MonthTab />}
         {tab === 'Week' && <WeekTab />}
@@ -128,7 +129,7 @@ function PatternChart({ title, desc, labels, data, label = 'Average' }) {
   )
 }
 
-// Tab: Across Years
+// Tab: Across years
 function YearsTab() {
   const { valueMax } = useYearMonth()
   const { data, error, reload } = useApi(
@@ -146,14 +147,14 @@ function YearsTab() {
     <div>
       {error && <LoadError error={error} reload={reload} what="the latest figures" />}
       <div className="cards-row">
-        <StatCard label="All-time Income" value={formatRupiah(income)} tone="income" />
-        <StatCard label="All-time Expense" value={formatRupiah(expense)} tone="expense" />
-        <StatCard label="All-time Net" value={formatRupiah(income - expense)} tone={income - expense >= 0 ? 'positive' : 'negative'} />
-        <StatCard label="Avg Expense / Year" value={formatRupiah(avgExpense)} sub={`${years.length} year${years.length === 1 ? '' : 's'} of data`} />
+        <StatCard label="All-time income" value={formatRupiah(income)} tone="income" />
+        <StatCard label="All-time expense" value={formatRupiah(expense)} tone="expense" />
+        <StatCard label="All-time net" value={formatRupiah(income - expense)} tone={income - expense >= 0 ? 'positive' : 'negative'} />
+        <StatCard label="Average expense per year" value={formatRupiah(avgExpense)} sub={`${years.length} year${years.length === 1 ? '' : 's'} of data`} />
       </div>
 
       <div className="card">
-        <h2>Year-over-Year Comparison</h2>
+        <h2>Year-over-year comparison</h2>
         {years.length === 0 && <div className="muted">Year-over-year needs at least one year with spending or income.</div>}
         {years.length > 0 && (
           <BarChart
@@ -243,10 +244,10 @@ function YearsInsights({ valueMax, monthly }) {
   return (
     <>
       {monthNameAvg.some(v => v > 0) && (
-        <PatternChart title="Average Expense per Month (Pattern Across All Years)" labels={MONTHS} data={monthNameAvg} />
+        <PatternChart title="Average expense per month (pattern across all years)" labels={MONTHS} data={monthNameAvg} />
       )}
       <PatternChart
-        title="Average Expense per Date of Month (Pattern Across All Years)"
+        title="Average expense per date of month (pattern across all years)"
         labels={dayOfMonthAvg.map(d => String(d.day))}
         data={dayOfMonthAvg.map(d => d.avg)}
       />
@@ -286,10 +287,10 @@ function YearTab() {
     <div>
       {error && <LoadError error={error} reload={reload} what="the latest figures" />}
       <div className="cards-row">
-        <StatCard label={`Income Received ${year}`} value={formatRupiah(totalIncomeActual)} tone="income" sub={`Planned: ${formatRupiah(totalIncome)}`} />
-        <StatCard label={`Total Expense ${year}`} value={formatRupiah(totalExpense)} tone="expense" />
+        <StatCard label={`Income received ${year}`} value={formatRupiah(totalIncomeActual)} tone="income" sub={`Planned: ${formatRupiah(totalIncome)}`} />
+        <StatCard label={`Total expense ${year}`} value={formatRupiah(totalExpense)} tone="expense" />
         <StatCard label={`Net ${year}`} value={formatRupiah(totalIncome - totalExpense)} tone={totalIncome - totalExpense >= 0 ? 'positive' : 'negative'} />
-        <StatCard label="Avg Expense / Month" value={formatRupiah(activeMonths ? totalExpense / activeMonths : 0)} sub={`over ${activeMonths} month${activeMonths === 1 ? '' : 's'} with spending`} />
+        <StatCard label="Average expense per month" value={formatRupiah(activeMonths ? totalExpense / activeMonths : 0)} sub={`over ${activeMonths} month${activeMonths === 1 ? '' : 's'} with spending`} />
       </div>
 
       <div className="card">
@@ -348,55 +349,28 @@ function IncomeExpenseChart({ trend }) {
   )
 }
 
-// "Spent X of Y budgeted" + categories at/over budget.
-function BudgetProgress({ report, spent }) {
-  const budgeted = report.budgeted_expenses
-  const pct = budgeted > 0 ? (spent / budgeted) * 100 : null
-  const state = pct === null ? '' : pct > 100 ? 'over' : pct >= 80 ? 'warn' : 'ok'
+// Categories at or near their budget, shown under the budget gauge.
+function BudgetAttention({ report }) {
   const flagged = report.expenses_list
     .filter(r => r.realization > 0 && (r.allocation === 0 || r.realization >= r.allocation * 0.8))
     .map(r => ({ ...r, pct: r.allocation > 0 ? (r.realization / r.allocation) * 100 : null }))
     .sort((a, b) => (b.pct ?? Infinity) - (a.pct ?? Infinity))
+  if (flagged.length === 0) return null
   return (
-    <div className={`card budget-progress ${state}`}>
-      <div className="budget-progress-head">
-        <h2>
-          Spent {formatRupiah(spent)} <span className="muted">of {formatRupiah(budgeted)} budgeted this month</span>
-        </h2>
-        {pct !== null && <span className={`budget-progress-pct ${state}`}>{Math.round(pct)}%</span>}
-      </div>
-      {pct === null ? (
-        <>
-          <p className="muted">No budget set for this month yet.</p>
-          <ChevronLink to="/budget" className="standalone">Plan it on the Budget page</ChevronLink>
-        </>
-      ) : (
-        <>
-          <div className="progress-bar progress-lg" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget used">
-            <div className={`progress-fill bva-fill-${state}`} style={{ width: `${Math.min(100, pct)}%` }} />
+    <div className="over-list">
+      <h3>Needs attention</h3>
+      {flagged.map(r => (
+        <div className="bar-row" key={r.category_name}>
+          <div className="bar-label"><span className="cat-dot" style={{ background: categoryColor(r.category_name) }} />{r.category_name}</div>
+          <div className="progress-bar">
+            <div className={`progress-fill bva-fill-${r.pct === null || r.pct > 100 ? 'over' : 'warn'}`} style={{ width: `${Math.min(100, r.pct ?? 100)}%` }} />
           </div>
-          <p className="muted">
-            {spent <= budgeted ? `${formatRupiah(budgeted - spent)} left to spend` : `${formatRupiah(spent - budgeted)} over budget`}
-          </p>
-        </>
-      )}
-      {flagged.length > 0 && (
-        <div className="over-list">
-          <h3>Needs attention</h3>
-          {flagged.map(r => (
-            <div className="bar-row" key={r.category_name}>
-              <div className="bar-label"><span className="cat-dot" style={{ background: categoryColor(r.category_name) }} />{r.category_name}</div>
-              <div className="progress-bar">
-                <div className={`progress-fill bva-fill-${r.pct === null || r.pct > 100 ? 'over' : 'warn'}`} style={{ width: `${Math.min(100, r.pct ?? 100)}%` }} />
-              </div>
-              <div className="bar-value">
-                {r.pct === null ? <span className="text-negative">No budget</span> : <span className={r.pct > 100 ? 'text-negative' : 'bva-warn-text'}>{Math.round(r.pct)}%</span>}
-                {' '}{r.realization > r.allocation ? `+${formatRupiah(r.realization - r.allocation)}` : formatRupiah(r.realization)}
-              </div>
-            </div>
-          ))}
+          <div className="bar-value">
+            {r.pct === null ? <span className="text-negative">No budget</span> : <span className={r.pct > 100 ? 'text-negative' : 'bva-warn-text'}>{Math.round(r.pct)}%</span>}
+            {' '}{r.realization > r.allocation ? `+${formatRupiah(r.realization - r.allocation)}` : formatRupiah(r.realization)}
+          </div>
         </div>
-      )}
+      ))}
     </div>
   )
 }
@@ -448,35 +422,44 @@ function MonthTab() {
           sub={<><PctText pct={vsPrevMonth} label="vs last month" /> · <PctText pct={vsLastYear} label="vs last year" /></>}
         />
         <StatCard
-          label="Income Received"
+          label="Income received"
           value={formatRupiah(incomeActual)}
           tone="income"
           sub={`Planned: ${formatRupiah(report.total_income)}${report.total_income > 0 ? ` (${Math.round((incomeActual / report.total_income) * 100)}%)` : ''}`}
         />
         <StatCard label="Savings" value={formatRupiah(report.savings)} tone="savings" />
         <StatCard
-          label="Left for Budgeting"
+          label="Left for budgeting"
           value={formatRupiah(report.left_for_budgeting)}
           tone={netFlow >= 0 ? 'positive' : 'negative'}
           sub={`Budgeted expenses: ${formatRupiah(report.budgeted_expenses)}`}
         />
       </div>
 
-      <BudgetProgress report={report} spent={report.expense_actual ?? compare.current} />
+      <div className="card budget-gauge-card">
+        <BudgetGauge
+          spent={report.expense_actual ?? compare.current}
+          budgeted={report.budgeted_expenses}
+          income={incomeActual}
+          format={formatRupiah}
+        />
+        {!(report.budgeted_expenses > 0) && <ChevronLink to="/budget" className="standalone">Plan it on the Budget page</ChevronLink>}
+        <BudgetAttention report={report} />
+      </div>
 
       <div className="card">
-        <h2>6-Month Trend</h2>
+        <h2>6-month trend</h2>
         {trend.length > 0 && <IncomeExpenseChart trend={trend} />}
       </div>
 
       <div className="grid-2">
         <div className="card">
-          <h2>Top 10 Expenses</h2>
+          <h2>Top 10 expenses</h2>
           <CategoryBars rows={topCategories} valueKey="realization" emptyText="No expenses this month yet." />
         </div>
 
         <div className="card">
-          <h2>Recent Transactions</h2>
+          <h2>Recent transactions</h2>
           {recent.length === 0 && <div className="muted">No transactions yet.</div>}
           {recent.length > 0 && (
             <div className="table-scroll">
@@ -499,7 +482,7 @@ function MonthTab() {
       </div>
 
       <div className="card table-scroll">
-        <h2>Budget vs Actual by Category</h2>
+        <h2>Budget vs actual by category</h2>
         <table>
           <thead>
             <tr><th>Category</th><th className="num">Allocation</th><th className="num">Realization</th><th>Progress</th></tr>
@@ -549,18 +532,19 @@ function WeekTab() {
       {error && <LoadError error={error} reload={reload} what="the latest figures" />}
       <div className="cards-row">
         <StatCard label={`Total ${MONTHS[month - 1]}`} value={formatRupiah(total)} tone="expense" />
-        <StatCard label="Average / Week" value={formatRupiah(weeks.length ? total / weeks.length : 0)} />
-        <StatCard label="Busiest Week" value={busiest ? formatRupiah(busiest.total) : '-'} tone="negative" sub={busiest ? `Week ${busiest.week}` : undefined} />
+        <StatCard label="Average per week" value={formatRupiah(weeks.length ? total / weeks.length : 0)} />
+        <StatCard label="Busiest week" value={busiest ? formatRupiah(busiest.total) : '-'} tone="negative" sub={busiest ? `Week ${busiest.week}` : undefined} />
       </div>
 
       {weeks.length === 0 && <div className="card empty-hint"><p>No transactions this month yet.</p></div>}
 
       {weeks.length > 0 && (
         <div className="card">
-          <h2>Total Spending per Week</h2>
+          <h2>Total spending per week</h2>
           <BarChart
             labels={weeks.map(w => `Week ${w.week}`)}
             datasets={[{ label: 'Total', data: weeks.map(w => w.total), color: 'var(--warning)' }]}
+            highlight="max"
           />
         </div>
       )}

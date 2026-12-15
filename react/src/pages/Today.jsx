@@ -60,15 +60,18 @@ function TodayItemRow({ item, timeZone, onChanged }) {
   }
 
   const actions = item.done ? [] : (item.actions || [])
-  const due = item.due && item.due.length > 10 ? formatDue(item.due, timeZone) : item.due
+  // Reminder rows already carry their time in `detail`; adding the due time again repeated it.
+  const detailHasTime = item.kind === 'reminder' && !!item.detail
+  const due = detailHasTime ? '' : item.due && item.due.length > 10 ? formatDue(item.due, timeZone) : item.due
+  const meta = detailHasTime ? [item.detail, item.member_name] : [due, item.member_name, item.detail]
   const title = item.link ? <Link to={item.link}>{item.title}</Link> : item.title
 
   return (
     <li className={`today-item ${item.done ? 'done' : ''} ${item.overdue ? 'overdue' : ''}`}>
       <span className="today-item-main">
         <strong>{title}</strong>
-        {(item.detail || due || item.member_name) && (
-          <span className="muted">{[due, item.member_name, item.detail].filter(Boolean).join(' · ')}</span>
+        {meta.some(Boolean) && (
+          <span className="muted">{meta.filter(Boolean).join(' · ')}</span>
         )}
       </span>
       {item.done && <span className="badge badge-savings">Done</span>}

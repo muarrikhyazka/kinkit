@@ -32,8 +32,8 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='0.75' y='0.75' width='62.5' height='62.5' rx='15.25' fill='%23FFFFFF' stroke='%23E0E7FF' stroke-width='1.5'/%3E%3Cpath d='M14 31 32 16l18 15' fill='none' stroke='%234F46E5' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19 28v18a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V28' fill='none' stroke='%234F46E5' stroke-width='5' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='39' r='5.5' fill='%234F46E5'/%3E%3C/svg%3E">
   <link rel="apple-touch-icon" href="assets/favicon.svg?v=3">
 
-  <link rel="stylesheet" href="styles.css?v=11">
-  <link rel="stylesheet" href="assets/mockups.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="assets/mockups.css?v=12">
 
   <script type="application/ld+json">
   {
@@ -110,10 +110,10 @@
         <li><a href="#privacy">Your data</a></li>
         <li><a href="#faq">FAQ</a></li>
         <li><a href="/docs" data-app-link="docs">Docs</a></li>
-        <li class="mobile-only"><a href="/login" data-app-link="login">Sign in</a></li>
+        <li class="mobile-only"><a href="/login" data-app-link="login">Log in</a></li>
       </ul>
       <div class="nav-actions">
-        <a class="btn btn-chrome-ghost btn-sm btn-signin" href="/login" data-app-link="login">Sign in</a>
+        <a class="btn btn-chrome-ghost btn-sm btn-signin" href="/login" data-app-link="login">Log in</a>
         <a class="btn btn-onchrome btn-sm btn-start" href="/signup" data-app-link="signup">Start free</a>
         <button class="menu-btn" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="Open menu">
           <svg class="icon i-open" aria-hidden="true"><use href="#i-menu"/></svg>
@@ -161,9 +161,19 @@
                       <div class="m-stat t-spend"><small>Spending</small><strong>Rp 6.1M</strong></div>
                       <div class="m-stat"><small>Saved</small><strong>Rp 3.2M</strong></div>
                     </div>
-                    <div class="m-card">
-                      <div class="m-card-title">Spent Rp 6.1M of Rp 9M budgeted <em>68%</em></div>
-                      <div class="m-progress"><i></i></div>
+                    <div class="m-card m-gauge">
+                      <div class="m-gauge-dial">
+                        <svg viewBox="0 0 200 110" aria-hidden="true" focusable="false">
+                          <path class="m-gauge-track" d="M20 100A80 80 0 0 1 180 100" pathLength="100"/>
+                          <path class="m-gauge-fill" d="M20 100A80 80 0 0 1 180 100" pathLength="100" style="stroke-dasharray:68 100"/>
+                        </svg>
+                        <div class="m-gauge-centre"><small>Spent this month</small><strong>Rp 6.1M</strong><em>68% of budget</em></div>
+                      </div>
+                      <div class="m-gauge-cols">
+                        <div><b>Rp 9M</b><span>Budgeted</span></div>
+                        <div><b>Rp 2.9M</b><span>Left</span></div>
+                        <div><b>Rp 14.5M</b><span>Income received</span></div>
+                      </div>
                     </div>
                     <div class="m-row">
                       <div class="m-card">
@@ -472,7 +482,7 @@
             <p>Within a few minutes: once at 80%, and again if it goes over. No one has to open the app to know.</p>
           </li>
         </ol>
-        <p class="flow-note reveal">Setting up takes one sign-up: you become the Family Admin, invite the others and give each a role. Prefer typing? The same entry takes a few seconds in the app, even offline.</p>
+        <p class="flow-note reveal">Setting up takes one sign-up: you become the Family admin, add the others under Settings › Members and give each a role. Prefer typing? The same entry takes a few seconds in the app, even offline.</p>
       </div>
     </section>
 
@@ -493,9 +503,19 @@
                   <div class="m-topbar"><i class="m-logo"></i>Kinkit</div>
                   <div class="m-phone-body">
                     <div class="m-head"><b>Spending</b><span class="m-period">‹ Nov ›</span></div>
-                    <div class="m-card">
-                      <div class="m-card-title">Spent of budget <em>68%</em></div>
-                      <div class="m-progress"><i></i></div>
+                    <div class="m-card m-gauge">
+                      <div class="m-gauge-dial">
+                        <svg viewBox="0 0 200 110" aria-hidden="true" focusable="false">
+                          <path class="m-gauge-track" d="M20 100A80 80 0 0 1 180 100" pathLength="100"/>
+                          <path class="m-gauge-fill" d="M20 100A80 80 0 0 1 180 100" pathLength="100" style="stroke-dasharray:68 100"/>
+                        </svg>
+                        <div class="m-gauge-centre"><small>Spent this month</small><strong>Rp 6.1M</strong><em>68% of budget</em></div>
+                      </div>
+                      <div class="m-gauge-cols">
+                        <div><b>Rp 9M</b><span>Budgeted</span></div>
+                        <div><b>Rp 2.9M</b><span>Left</span></div>
+                        <div><b>Rp 14.5M</b><span>Income received</span></div>
+                      </div>
                     </div>
                     <div class="m-card m-list">
                       <div><span>Vegetables &amp; fruit</span><b>48k</b></div>
@@ -560,17 +580,25 @@
           </div>
           <!-- TV -->
           <div class="screen-item reveal">
-            <div class="device device-tv" role="img" aria-label="Kinkit TV view: this month's spending, budget left and income in large type, refreshing every minute.">
+            <div class="device device-tv" role="img" aria-label="Kinkit TV view: this month's spending against budget, with income received, refreshing every minute, refreshing every minute.">
               <div class="bezel">
                 <div class="screen mock" aria-hidden="true">
                   <div class="m-tv">
                     <div class="m-tv-head"><b><i class="m-logo"></i>November 2026</b><span>The Carter family</span></div>
-                    <div class="m-tv-nums">
-                      <div><small>Spent</small><strong>6.1M</strong></div>
-                      <div><small>Budget left</small><strong class="g">2.9M</strong></div>
-                      <div><small>Income</small><strong>14.5M</strong></div>
+                    <div class="m-gauge">
+                      <div class="m-gauge-dial">
+                        <svg viewBox="0 0 200 110" aria-hidden="true" focusable="false">
+                          <path class="m-gauge-track" d="M20 100A80 80 0 0 1 180 100" pathLength="100"/>
+                          <path class="m-gauge-fill" d="M20 100A80 80 0 0 1 180 100" pathLength="100" style="stroke-dasharray:68 100"/>
+                        </svg>
+                        <div class="m-gauge-centre"><small>Spent this month</small><strong>Rp 6.1M</strong><em>68% of budget</em></div>
+                      </div>
+                      <div class="m-gauge-cols">
+                        <div><b>Rp 9M</b><span>Budgeted</span></div>
+                        <div><b>Rp 2.9M</b><span>Left</span></div>
+                        <div><b>Rp 14.5M</b><span>Income received</span></div>
+                      </div>
                     </div>
-                    <div class="m-tv-bar"><span>68% of monthly budget used</span><div class="track"><i></i></div></div>
                     <div class="m-tv-foot"><span class="m-live">Live · refreshes every minute</span><span>kinkit</span></div>
                   </div>
                 </div>
@@ -639,7 +667,7 @@
       <div class="container">
         <div class="section-head reveal">
           <h2 id="download-title">Get Kinkit on your phone and TV</h2>
-          <p>Free to install. Sign in with the same account you use on the web; the TV apps pair with a TV link instead and never ask for a password.</p>
+          <p>Free to install. Log in with the same account you use on the web; the TV apps pair with a TV link instead and never ask for a password.</p>
         </div>
         <ul class="dl-list reveal">
           <li class="dl-row">
@@ -769,7 +797,7 @@
         <div aria-hidden="true"><svg class="mk mk--relax" viewBox="0 0 256 256" width="256" height="256" aria-hidden="true" focusable="false" data-mk-animate><ellipse class="mk-shadow" cx="128" cy="226" rx="64" ry="9" fill="#1E1B4B" opacity="0.28" filter="url(#kk-blur-s)"/><g class="mk-bob"><g class="mk-body"><ellipse cx="98" cy="213" rx="17" ry="9" fill="url(#kk-foot)"/><ellipse cx="158" cy="213" rx="17" ry="9" fill="url(#kk-foot)"/><path d="M128 50C134 50 139 52.5 144 56.5L188 93C196.5 100 201 107.5 201.5 118C204 142 204.5 166 202 188C200 205 189 214 171 214L85 214C67 214 56 205 54 188C51.5 166 52 142 54.5 118C55 107.5 59.5 100 68 93L112 56.5C117 52.5 122 50 128 50Z" fill="url(#kk-body)"/><g clip-path="url(#kk-clip)"><rect x="40" y="40" width="176" height="180" fill="url(#kk-rim)"/><rect x="40" y="40" width="176" height="180" fill="url(#kk-ao)"/><ellipse cx="96" cy="96" rx="22" ry="13" transform="rotate(-38 96 96)" fill="#FFFFFF" opacity="0.38" filter="url(#kk-blur-h)"/></g><path d="M60 104L128 47L196 104" fill="none" stroke="url(#kk-roof)" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M66 97L126 47.5" fill="none" stroke="#818CF8" stroke-width="3.2" stroke-linecap="round" opacity="0.75"/><path d="M130 47.5L170 81" fill="none" stroke="#A5B4FC" stroke-width="2.4" stroke-linecap="round" opacity="0.45"/><ellipse cx="128" cy="149" rx="55" ry="47" fill="#312E81" opacity="0.18"/><ellipse cx="128" cy="151" rx="53" ry="45" fill="url(#kk-face)"/><ellipse cx="89" cy="157" rx="12" ry="7.5" fill="url(#kk-cheek)"/><ellipse cx="167" cy="157" rx="12" ry="7.5" fill="url(#kk-cheek)"/><g class="mk-eyes" fill="none" stroke="#1E1B4B" stroke-width="5" stroke-linecap="round"><path d="M98 136Q108 145 118 136"/><path d="M138 136Q148 145 158 136"/></g><path class="mk-mouth" d="M120 156Q128 163 136 156" fill="none" stroke="#1E1B4B" stroke-width="4.2" stroke-linecap="round"/></g><g class="mk-arm mk-arm-l"><ellipse cx="96" cy="186" rx="11" ry="17" transform="rotate(-62 96 186)" fill="url(#kk-limb)"/><ellipse cx="93.2" cy="180.1" rx="3.8" ry="5.1" transform="rotate(-62 96 186)" fill="#A5B4FC" opacity="0.55"/></g><g class="mk-arm mk-arm-r"><ellipse cx="160" cy="186" rx="11" ry="17" transform="rotate(62 160 186)" fill="url(#kk-limb)"/><ellipse cx="157.2" cy="180.1" rx="3.8" ry="5.1" transform="rotate(62 160 186)" fill="#A5B4FC" opacity="0.55"/></g><g class="mk-zzz" fill="none" stroke="#818CF8" stroke-linecap="round" stroke-linejoin="round"><path d="M196 62h12l-12 13h12" stroke-width="3.6"/><path d="M218 40h8l-8 9h8" stroke-width="2.8" opacity="0.7"/></g></g></svg></div>
         <div>
           <h2 id="cta-title">Give the whole family one place to look</h2>
-          <p>Create the household, invite everyone and send your first "25k lunch". The badge for your first log comes with it.</p>
+          <p>Create the household, add everyone and send your first "25k lunch". The badge for your first log comes with it.</p>
           <div class="hero-ctas">
             <a class="btn btn-primary" href="/signup" data-app-link="signup">Start free</a>
             <a class="link-chev lg" href="#how"><span>See it work</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></a>
@@ -795,7 +823,7 @@
           <li><a href="#faq">FAQ</a></li>
           <li><a href="/docs" data-app-link="docs">Docs</a></li>
           <li><a href="privacy.html">Privacy &amp; data</a></li>
-          <li><a href="/login" data-app-link="login">Sign in</a></li>
+          <li><a href="/login" data-app-link="login">Log in</a></li>
         </ul>
       </nav>
     </div>
@@ -806,6 +834,6 @@
     </div>
   </footer>
 
-  <script src="main.js?v=9" defer></script>
+  <script src="main.js?v=11" defer></script>
 </body>
 </html>

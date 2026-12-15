@@ -293,8 +293,14 @@ func (app *App) tvMonthReport(ctx context.Context, aid int64, year, month int) (
 		}
 		list = append(list, e)
 	}
+	// Same helper as GET /api/report/{y}/{m} uses for its income_actual field.
+	incomeActual, err := app.actualIncome(ctx, aid, year, month)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
-		"total_income": income, "budgeted_expenses": budgeted, "savings": savings,
+		"total_income": income, "income_actual": incomeActual,
+		"budgeted_expenses": budgeted, "savings": savings,
 		"left_for_budgeting": income - budgeted - savings, "expenses_list": list,
 	}, rows.Err()
 }

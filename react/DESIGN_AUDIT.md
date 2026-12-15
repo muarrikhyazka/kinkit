@@ -32,7 +32,7 @@ Not touched because other people own them: `Login.jsx`, `Today.jsx`, `Celebratio
   - Weights are 500, 600 and 700 only. Nothing uses 800 any more.
 - **Colour:**
   - Neutrals: `--bg`, `--card`, `--surface-2`, `--border`, `--border-strong`, `--text`, `--muted` (#5d6475, 5.9:1).
-  - Brand: `--primary` and `--primary-hover`, plus `--on-primary`, which is dark text on the light indigo in dark mode.
+  - Brand: `--primary` and `--primary-hover`, plus `--on-primary` (white). Filled controls use `--primary-fill` (#4F46E5 in every theme but playful), so white text never sits on the lighter dark-mode text indigo.
   - Semantic: `--success`, `--danger`, `--danger-light`, `--warning` (darkened to #b45309 so it works as text).
 - **Chrome:**
   - `--chrome-*` drives the sidebar and the mobile top bar.
@@ -49,8 +49,8 @@ Not touched because other people own them: `Login.jsx`, `Today.jsx`, `Celebratio
 - **Sidebar and mobile top bar (`.sidebar`, `.mobile-topbar`):** white (near-black in dark), dark "Kinkit" wordmark, nav items in dark text.
 - **Nav states:** hover is `--chrome-hover`. Active is a tint, bold text and a 3px purple bar on the left that stays in the collapsed rail.
 - **Logo tile:** keeps its own hairline; no extra shadow needed on white.
-- **Add CTA:** a `--primary-fill` button with white text instead of the green gradient. The FAB is solid primary.
-- **Gamification badge:** a translucent white card with a white progress bar and a trailing chevron, because it links to Family.
+- **Add CTA:** a solid `--chrome-cta` button (#4F46E5, #312E81 in senior) with white text (6.29:1 and 11.4:1) in every theme, playful included, instead of the green gradient. The phone FAB is solid `--primary-fill`.
+- **Gamification badge:** a `--surface-2` card with a 4px progress bar in the chrome accent and a trailing chevron, because it links to Family.
 
 **Links (point 2 of the request)**
 - **No underlines:** the global `a` rule removes them, `:hover` included.
@@ -76,7 +76,7 @@ Not touched because other people own them: `Login.jsx`, `Today.jsx`, `Celebratio
   - `.secondary` is an outlined surface. `.ghost` is a new class.
   - `.danger` is solid red. `.secondary.danger-text` is an outlined red for destructive actions; TV "Revoke" now uses it.
   - Disabled shows at 50% opacity with a not-allowed cursor. Hover is `brightness(.93)` instead of fading the opacity.
-- **Icon buttons:** quiet, 32px squares (40px on touch and in senior). Delete only turns red on hover or focus.
+- **Icon buttons:** quiet, 32px squares on a mouse pointer (44px on touch and in senior). Delete only turns red on hover or focus.
 - **Stat tiles:**
   - Each has an uppercase 12px label with a small tone square and a 24px/700 tabular value. There are no side borders.
   - Negative values are red, so the colour carries meaning.
@@ -86,7 +86,7 @@ Not touched because other people own them: `Login.jsx`, `Today.jsx`, `Celebratio
   - Money columns are right-aligned with `.num` in Dashboard (all tables), Spending, Income, Recurring and the Budgeting totals.
 - **Tabs:** 2px underline. Hover is a neutral underline instead of a purple fill.
 - **Segmented control:** an iOS-style white thumb instead of a solid purple fill.
-- **Period stepper:** 32px buttons (40 on touch) with tabular labels.
+- **Period stepper:** 32px buttons (44 on touch) with tabular labels.
 - **Collapsible:** solid border instead of dashed.
 - **Skeletons:** neutral shimmer.
 - **Modal:** `--shadow-2`, a 20px title, and a 10vh top offset.
@@ -96,7 +96,7 @@ Not touched because other people own them: `Login.jsx`, `Today.jsx`, `Celebratio
 - **Dark theme:** `--on-primary` fixes button contrast. Badges, chore pills, import badges, the error and notice boxes and danger buttons all have dark tints.
 - **Senior theme:** the big button padding no longer hits icon, link, tab or sort buttons. Inputs and rows get 2px borders.
 - **Touch and small screens:**
-  - `@media (pointer: coarse)` sets a 40px minimum on buttons, inputs, selects, icon buttons and link buttons.
+  - `@media (pointer: coarse)` sets a 44px minimum on buttons, inputs, selects, icon buttons, link buttons and `summary` rows. The docs heading anchors get a 44px hit area too.
   - A ≤400px block tightens the gutters and hides the "Hide large" text label. Its select keeps an aria-label.
 - **Guide copy:** "the green Add button" became "the Add button at the top of the sidebar", to match the new design.
 

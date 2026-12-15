@@ -369,3 +369,27 @@ func TestKidRuleReminders(t *testing.T) {
 		t.Error("viewer must not complete reminders")
 	}
 }
+
+func TestBudgetPct(t *testing.T) {
+	cases := []struct {
+		spent, budget int64
+		want          int
+	}{
+		{0, 0, 0},
+		{500, 0, 0},
+		{500, -1, 0},
+		{0, 1000, 0},
+		{574, 1000, 57},
+		{575, 1000, 58}, // half rounds up, like Math.round on the Dashboard
+		{576, 1000, 58},
+		{1, 3, 33},
+		{2, 3, 67},
+		{1000, 1000, 100},
+		{2500, 1000, 250},
+	}
+	for _, c := range cases {
+		if got := budgetPct(c.spent, c.budget); got != c.want {
+			t.Errorf("budgetPct(%d,%d) = %d, want %d", c.spent, c.budget, got, c.want)
+		}
+	}
+}
