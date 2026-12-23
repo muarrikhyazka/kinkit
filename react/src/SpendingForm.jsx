@@ -1,10 +1,11 @@
 import { Fragment, useState, useRef } from 'react'
-import { todayISO, notifySpendingChanged, dataApi, formatRupiah } from './api'
+import { todayISO, notifySpendingChanged, dataApi, formatRupiah, formatOriginal } from './api'
+import { useAuth } from './AuthContext.jsx'
 import { useOffline } from './OfflineContext.jsx'
 import { useSetup } from './useApi'
 import { useToast } from './Toast.jsx'
 import { IconClose } from './icons.jsx'
-import MoneyInput from './MoneyInput.jsx'
+import { AmountField, householdCurrency, hasAmount, toAmount, isForeign, IDR } from './CurrencyAmount.jsx'
 import CategorySelect from './CategorySelect.jsx'
 import { IconPaperclip, IconCamera, RECEIPT_ACCEPT, checkReceiptFile } from './Receipts.jsx'
 import { readAmountFromImage } from './receiptOcr.js'
@@ -23,7 +24,7 @@ function writeJSON(key, value) {
 const norm = d => d.trim().toLowerCase()
 
 let rowSeq = 0
-const emptyRow = (tx_date = todayISO()) => ({ key: ++rowSeq, tx_date, description: '', category: '', amount: '', autoCat: false, error: '', receipt: null, receiptUrl: '', ocr: '' })
+const emptyRow = (tx_date = todayISO(), currency = IDR) => ({ key: ++rowSeq, tx_date, description: '', category: '', amount: '', currency, autoCat: false, error: '', receipt: null, receiptUrl: '', ocr: '' })
 
 /**
  * Multi-row "add spending" form shared by the quick-add modal and the Spending page.
@@ -31,6 +32,8 @@ const emptyRow = (tx_date = todayISO()) => ({ key: ++rowSeq, tx_date, descriptio
  * - smart category: remembers the last category per description and pre-fills it
  * - recent descriptions as one-tap chips
  * - amount shorthand via MoneyInput (25k, 2rb, 1.5jt)
+ * - per-row currency (defaults to the household currency); a foreign amount is
+ *   sent in that currency and the server converts it to IDR
  * - keyboard: Enter = next field (submits from the last row's amount),
  *   Ctrl/Cmd+Enter = add a row. (Esc closing is handled by <Modal>.)
  * - rows the server rejects (4xx) stay in the form with their error.
@@ -39,9 +42,11 @@ const emptyRow = (tx_date = todayISO()) => ({ key: ++rowSeq, tx_date, descriptio
  */
 export default function SpendingForm({ onSaved, autoFocus = false }) {
   const { categories } = useSetup()
+  const { user } = useAuth()
   const { addSpendingResilient } = useOffline()
   const toast = useToast()
-  const [rows, setRows] = useState(() => [emptyRow()])
+  const defaultCurrency = householdCurrency(user)
+  const [rows, setRows] = useState(() => [emptyRow(undefined, defaultCurrency)])
   const [recent, setRecent] = useState(() => readJSON(RECENT_KEY, []))
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -87,7 +92,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
 
   function addRow() {
     const idx = rows.length
-    setRows(rs => [...rs, emptyRow(rs[rs.length - 1]?.tx_date)])
+    setRows(rs => [...rs, emptyRow(rs[rs.length - 1]?.tx_date, defaultCurrency)])
     focusField(idx, 'description')
   }
 
@@ -118,7 +123,8 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
       const { amount } = await readAmountFromImage(file, p => patchByKey({ ocr: `Reading... ${Math.round(p * 100)}%` }))
       if (amount) {
         patchByKey({ amount, ocr: '', error: '' })
-        toast.info(`Amount read from receipt: ${formatRupiah(amount)}. Please double-check it.`)
+        const shown = isForeign(rows[i]) ? formatOriginal(amount, rows[i].currency) : formatRupiah(amount)
+        toast.info(`Amount read from receipt: ${shown}. Please double-check it.`)
       } else {
         patchByKey({ ocr: '' })
         toast.error("Couldn't find a total on this receipt. Type the amount instead.")
@@ -157,7 +163,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
     e.preventDefault()
     const filled = rows.filter(r => r.description.trim() || r.amount !== '' || r.category)
     if (filled.length === 0) { setError('Fill in at least one row.'); focusField(0, 'description'); return }
-    const incomplete = filled.filter(r => !(r.description.trim() && r.category && r.amount))
+    const incomplete = filled.filter(r => !(r.description.trim() && r.category && hasAmount(r.amount, r.currency)))
     if (incomplete.length) {
       setRows(rs => rs.map(r => (incomplete.includes(r) ? { ...r, error: 'Description, category and amount are required.' } : r)))
       setError('')
@@ -172,7 +178,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
     const remaining = []
     for (const r of filled) {
       try {
-        const res = await addSpendingResilient({ tx_date: r.tx_date, description: r.description.trim(), category: r.category, amount: Number(r.amount) })
+        const res = await addSpendingResilient({ tx_date: r.tx_date, description: r.description.trim(), category: r.category, amount: toAmount(r.amount, r.currency), currency: r.currency })
         if (res?.queued) queued++; else saved++
         remember(r.description.trim(), r.category)
         if (r.receipt) {
@@ -188,7 +194,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
       }
     }
     if (receiptsSkipped) toast.info('Receipt photos are not stored offline. Attach them from the Spending list once you are back online.')
-    setRows(remaining.length ? remaining : [emptyRow()])
+    setRows(remaining.length ? remaining : [emptyRow(undefined, defaultCurrency)])
     setSaving(false)
 
     if (saved) {
@@ -226,8 +232,9 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
               <CategorySelect data-row={i} data-field="category" value={r.category} categories={categories}
                 onChange={v => updateRow(i, { category: v, autoCat: false })} suggested={r.autoCat && !!r.category}
                 aria-invalid={!!r.error && !r.category} />
-              <MoneyInput aria-label="Amount" placeholder="Amount (e.g. 25k)" inputMode="text" data-row={i} data-field="amount" value={r.amount}
-                onChange={v => updateRow(i, { amount: v })} aria-invalid={!!r.error && r.amount === ''} />
+              <AmountField aria-label="Amount" placeholder="Amount (e.g. 25k)" inputMode="text" data-row={i} data-field="amount"
+                currency={r.currency} amount={r.amount}
+                onChange={patch => updateRow(i, patch)} aria-invalid={!!r.error && r.amount === ''} />
               <button type="button" className="icon-btn danger round" onClick={() => removeRow(i)} disabled={rows.length === 1} aria-label={`Remove row ${i + 1}`}>
                 <IconClose width={12} height={12} />
               </button>

@@ -118,8 +118,17 @@ class _IncomeScreenState extends ConsumerState<IncomeScreen> {
       ),
       title: Text(e.description.isNotEmpty ? e.description : (e.sourceName ?? 'Income'), overflow: TextOverflow.ellipsis),
       subtitle: Text('${prettyDate(e.txDate)} · ${e.sourceName ?? 'No source'}'),
-      trailing: Text(money.format(e.amount),
-          style: TextStyle(fontWeight: FontWeight.w600, color: p.success, fontFeatures: kTabular)),
+      trailing: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(money.format(e.amount),
+              style: TextStyle(fontWeight: FontWeight.w600, color: p.success, fontFeatures: kTabular)),
+          if (isForeignEntry(e.currency) && e.originalAmount != null)
+            Text(formatOriginal(e.originalAmount!, e.currency!),
+                style: TextStyle(fontSize: 12, color: p.muted, fontFeatures: kTabular)),
+        ],
+      ),
     );
     if (!canManage) return tile;
     return Dismissible(

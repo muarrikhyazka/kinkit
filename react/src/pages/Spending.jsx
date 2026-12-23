@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api, formatRupiah, MONTHS, onSpendingChanged } from '../api'
+import { AmountField, editFields, originalLabel, toAmount, hasAmount } from '../CurrencyAmount.jsx'
 import { useYearMonth } from '../YearContext.jsx'
 import { useApi, useDebounced, useSetup } from '../useApi'
 import { useToast, useHiddenIds } from '../Toast.jsx'
 import { categoryColor } from '../categoryColor'
-import MoneyInput from '../MoneyInput.jsx'
 import { IconClose, IconEdit, IconChevronLeft, IconChevronRight } from '../icons.jsx'
 import CategorySelect from '../CategorySelect.jsx'
 import SpendingForm from '../SpendingForm.jsx'
@@ -72,15 +72,16 @@ export default function Spending() {
 
   function startEdit(row) {
     setEditingId(row.id)
-    setEditRow({ tx_date: row.tx_date, description: row.description, category: row.category_name || '', amount: row.amount })
+    setEditRow({ tx_date: row.tx_date, description: row.description, category: row.category_name || '', ...editFields(row) })
   }
   function cancelEdit() {
     setEditingId(null)
     setEditRow(null)
   }
   async function saveEdit(id) {
+    if (!hasAmount(editRow.amount, editRow.currency)) { toast.error('Enter a positive amount'); return }
     try {
-      await api.updateSpending(id, { ...editRow, amount: Number(editRow.amount) })
+      await api.updateSpending(id, { ...editRow, amount: toAmount(editRow.amount, editRow.currency) })
       cancelEdit()
       toast.success('Transaction updated')
       reload()
@@ -133,7 +134,10 @@ export default function Spending() {
                   <td data-label="Category">
                     <CategorySelect value={editRow.category} onChange={v => setEditRow(row => ({ ...row, category: v }))} categories={categories} />
                   </td>
-                  <td data-label="Amount"><MoneyInput aria-label="Amount" value={editRow.amount} onChange={v => setEditRow(row => ({ ...row, amount: v }))} /></td>
+                  <td data-label="Amount">
+                    <AmountField aria-label="Amount" currency={editRow.currency} amount={editRow.amount}
+                      onChange={patch => setEditRow(row => ({ ...row, ...patch }))} />
+                  </td>
                   <td data-label="Checked"><input type="checkbox" aria-label="Checked" checked={!!r.checked} onChange={() => handleCheck(r)} /></td>
                   <td className="row-actions">
                     <button onClick={() => saveEdit(r.id)}>Save</button>
@@ -148,7 +152,10 @@ export default function Spending() {
                     {showMember && r.member_name && <div className="muted logged-by">by {r.member_name}</div>}
                   </td>
                   <td data-label="Category"><span className="tag" style={{ background: categoryColor(r.category_name) + '22', color: categoryColor(r.category_name) }}>{r.category_name || 'Other'}</span></td>
-                  <td data-label="Amount" className="num">{formatRupiah(r.amount)}</td>
+                  <td data-label="Amount" className="num">
+                    {formatRupiah(r.amount)}
+                    {originalLabel(r) && <span className="muted amount-original">{originalLabel(r)}</span>}
+                  </td>
                   <td data-label="Checked"><input type="checkbox" aria-label={`Mark "${r.description}" as checked`} checked={!!r.checked} onChange={() => handleCheck(r)} /></td>
                   <td className="row-actions">
                     <ReceiptButton row={r} onChanged={reload} />

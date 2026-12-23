@@ -170,14 +170,17 @@ class KinkitApi {
 
   /// POST /api/spending. [category] is the category *name* (as the web sends).
   /// [source] defaults to [AppConfig.spendingSource]; notification capture
-  /// sends [AppConfig.notificationSource].
+  /// sends [AppConfig.notificationSource]. [currency] is optional: when it is
+  /// a foreign ISO code, [amount] is in that currency (up to 2 decimals) and
+  /// the server converts it to IDR. Absent means IDR.
   Future<int> addSpending({
     required String txDate,
     required String description,
     required String category,
-    required int amount,
+    required num amount,
     String? clientId,
     String? source,
+    String? currency,
   }) async {
     final d = await _post('/spending', {
       'tx_date': txDate,
@@ -185,11 +188,14 @@ class KinkitApi {
       'category': category,
       'amount': amount,
       'source': source ?? AppConfig.spendingSource,
+      if (currency != null) 'currency': currency,
       if (clientId != null) 'client_id': clientId,
     });
     return asInt(asJson(d)['id']);
   }
 
+  /// PATCH /api/spending/{id}. [fields] may include `currency` and `amount`
+  /// with the same meaning as in [addSpending].
   Future<void> updateSpending(int id, Map<String, dynamic> fields) => _patch('/spending/$id', fields);
 
   Future<void> deleteSpending(int id) => _delete('/spending/$id');
@@ -199,18 +205,21 @@ class KinkitApi {
   Future<IncomeList> income(int year, int month) async =>
       IncomeList.fromJson(asJson(await _get('/income', {'year': year, 'month': month})));
 
+  /// POST /api/income. [currency] and decimal [amount] work as in [addSpending].
   Future<int> addIncome({
     required String txDate,
-    required int amount,
+    required num amount,
     int? sourceId,
     String description = '',
     String? clientId,
+    String? currency,
   }) async {
     final d = await _post('/income', {
       'tx_date': txDate,
       'amount': amount,
       'source_id': sourceId,
       'description': description,
+      if (currency != null) 'currency': currency,
       if (clientId != null) 'client_id': clientId,
     });
     return asInt(asJson(d)['id']);

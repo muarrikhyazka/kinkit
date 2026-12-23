@@ -92,4 +92,29 @@ void main() {
       expect(AppConfig.normalizeBaseUrl(' http://192.168.1.5:5000/api/ '), 'http://192.168.1.5:5000');
     });
   });
+
+  group('foreign-currency entries', () {
+    test('isForeignEntry is false for null, empty and IDR', () {
+      expect(isForeignEntry(null), isFalse);
+      expect(isForeignEntry(''), isFalse);
+      expect(isForeignEntry('IDR'), isFalse);
+      expect(isForeignEntry('USD'), isTrue);
+    });
+
+    test('formatOriginal prints the entry currency without conversion', () {
+      expect(formatOriginal(12.5, 'USD'), r'$12.50');
+      expect(formatOriginal(1200, 'JPY'), '¥1,200');
+      expect(formatOriginal(-3, 'USD'), r'-$3.00');
+    });
+
+    test('parseDecimalAmount reads decimals and mixed separators', () {
+      expect(parseDecimalAmount('12.50'), 12.5);
+      expect(parseDecimalAmount('12,50'), 12.5);
+      expect(parseDecimalAmount('1,250.50'), 1250.5);
+      expect(parseDecimalAmount('1.250,50'), 1250.5);
+      expect(parseDecimalAmount(r'$ 12.5'), 12.5);
+      expect(parseDecimalAmount('abc'), isNull);
+      expect(parseDecimalAmount(''), isNull);
+    });
+  });
 }

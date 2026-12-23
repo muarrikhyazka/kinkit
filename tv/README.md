@@ -187,7 +187,7 @@ No cookies and no custom headers; the token goes in the query string. `401` mean
 
 Derived on the client: **Spent** = sum of `realization` across categories; **Budget remaining** = `budgeted_expenses - Spent`; the budget pages show categories with `allocation > 0 || realization > 0`, most-used-of-budget first; the top-5 expenses are sorted by `realization`.
 
-Money: every amount is in **IDR**. Like the web app (`react/src/api.js` `formatRupiah`), the TV apps convert to `currency` using the public, read-only `GET /api/fx-rates` (`{"base":"IDR","rates":{"USD":0.000061,...}}`, no session, no account data), cached for 6 hours. Without a rate they show IDR rather than a wrong number.
+Money: every amount is in **IDR**. Like the web app (`react/src/api.js` `formatRupiah`), the TV apps convert to `currency` using the public, read-only `GET /api/fx-rates` (`{"base":"IDR","rates":{"USD":0.000061,...}}`, no session, no account data), cached for 6 hours. Without a rate they show IDR rather than a wrong number. The amounts the TV shows are the converted household-currency totals; the TV apps ignore the per-entry currency on each spending, income or recurring entry, and `/api/tv/data` fields are unchanged.
 
 ## 6. Backend notes
 

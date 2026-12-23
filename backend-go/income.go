@@ -14,29 +14,32 @@ import (
 // Reports expose it as income_actual next to the planned total_income.
 
 type incomeEntryRow struct {
-	ID          int64     `json:"id"`
-	SourceID    *int64    `json:"source_id"`
-	SourceName  *string   `json:"source_name"`
-	TxDate      string    `json:"tx_date"`
-	Description string    `json:"description"`
-	Amount      int64     `json:"amount"`
-	ClientID    *string   `json:"client_id"`
-	CreatedAt   time.Time `json:"created_at"`
+	ID             int64     `json:"id"`
+	SourceID       *int64    `json:"source_id"`
+	SourceName     *string   `json:"source_name"`
+	TxDate         string    `json:"tx_date"`
+	Description    string    `json:"description"`
+	Amount         int64     `json:"amount"`
+	ClientID       *string   `json:"client_id"`
+	CreatedAt      time.Time `json:"created_at"`
+	Currency       *string   `json:"currency"`        // NULL = IDR; else the typed currency code
+	OriginalAmount *float64  `json:"original_amount"` // typed amount in Currency
+	FxRate         *float64  `json:"fx_rate"`         // units of Currency per 1 IDR used
 }
 
 type incomeEntryInput struct {
 	SourceID    *int64  `json:"source_id"`
 	TxDate      string  `json:"tx_date"`
 	Description string  `json:"description"`
-	Amount      int64   `json:"amount"`
+	Amount      float64 `json:"amount"`
+	Currency    string  `json:"currency"`
 	ClientID    *string `json:"client_id"`
 }
 
+// normalize checks everything except the amount, which the handlers convert
+// with resolveEntryMoney first.
 func (in *incomeEntryInput) normalize(ctx context.Context, app *App, aid int64) (time.Time, error) {
 	in.Description = strings.TrimSpace(in.Description)
-	if in.Amount <= 0 {
-		return time.Time{}, fmt.Errorf("amount must be positive")
-	}
 	if in.TxDate == "" {
 		in.TxDate = time.Now().UTC().Format(isoDateLayout)
 	}
@@ -56,7 +59,8 @@ func (in *incomeEntryInput) normalize(ctx context.Context, app *App, aid int64) 
 	return d, nil
 }
 
-const incomeSelect = `SELECT e.id, e.source_id, s.name, e.tx_date, e.description, e.amount, e.client_id, e.created_at
+const incomeSelect = `SELECT e.id, e.source_id, s.name, e.tx_date, e.description, e.amount, e.client_id, e.created_at,
+       e.currency, e.original_amount::float8, e.fx_rate::float8
   FROM income_entries e LEFT JOIN income_sources s ON s.id = e.source_id`
 
 func scanIncomeEntries(ctx context.Context, app *App, where string, args ...any) ([]incomeEntryRow, error) {
@@ -69,7 +73,8 @@ func scanIncomeEntries(ctx context.Context, app *App, where string, args ...any)
 	for rows.Next() {
 		var e incomeEntryRow
 		var d time.Time
-		if err := rows.Scan(&e.ID, &e.SourceID, &e.SourceName, &d, &e.Description, &e.Amount, &e.ClientID, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.SourceID, &e.SourceName, &d, &e.Description, &e.Amount, &e.ClientID, &e.CreatedAt,
+			&e.Currency, &e.OriginalAmount, &e.FxRate); err != nil {
 			return nil, err
 		}
 		e.TxDate = d.Format(isoDateLayout)
@@ -160,6 +165,11 @@ func (app *App) handleAddIncome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	idr, curCode, origAmount, fxRate, err := resolvePositiveEntryMoney(in.Amount, in.Currency)
+	if err != nil {
+		writeMoneyError(w, err)
+		return
+	}
 	d, err := in.normalize(ctx, app, aid)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -174,8 +184,8 @@ func (app *App) handleAddIncome(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	if err := app.DB.QueryRow(ctx,
-		"INSERT INTO income_entries (account_id, source_id, tx_date, description, amount, client_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
-		aid, in.SourceID, d, in.Description, in.Amount, in.ClientID).Scan(&id); err != nil {
+		"INSERT INTO income_entries (account_id, source_id, tx_date, description, amount, client_id, currency, original_amount, fx_rate) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
+		aid, in.SourceID, d, in.Description, idr, in.ClientID, curCode, origAmount, fxRate).Scan(&id); err != nil {
 		if isUniqueViolation(err) {
 			jsonError(w, http.StatusConflict, "duplicate client_id")
 			return
@@ -207,10 +217,27 @@ func (app *App) handleUpdateIncome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cur := existing[0]
-	in := incomeEntryInput{SourceID: cur.SourceID, TxDate: cur.TxDate, Description: cur.Description, Amount: cur.Amount}
-	if err := decodeJSON(r, &in); err != nil {
+	in := incomeEntryInput{SourceID: cur.SourceID, TxDate: cur.TxDate, Description: cur.Description, Amount: float64(cur.Amount)}
+	keys, err := decodeBodyKeys(r, &in)
+	if err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid json")
 		return
+	}
+	idr, curCode, origAmount, fxRate := cur.Amount, cur.Currency, cur.OriginalAmount, cur.FxRate
+	_, amountSent := keys["amount"]
+	_, currencySent := keys["currency"]
+	if amountSent || currencySent {
+		base := float64(cur.Amount)
+		if cur.OriginalAmount != nil {
+			base = *cur.OriginalAmount
+		}
+		if amountSent {
+			base = in.Amount
+		}
+		if idr, curCode, origAmount, fxRate, err = resolvePositiveEntryMoney(base, in.Currency); err != nil {
+			writeMoneyError(w, err)
+			return
+		}
 	}
 	d, err := in.normalize(ctx, app, aid)
 	if err != nil {
@@ -218,8 +245,8 @@ func (app *App) handleUpdateIncome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := app.DB.Exec(ctx,
-		"UPDATE income_entries SET source_id=$1, tx_date=$2, description=$3, amount=$4 WHERE id=$5 AND account_id=$6",
-		in.SourceID, d, in.Description, in.Amount, id, aid); err != nil {
+		"UPDATE income_entries SET source_id=$1, tx_date=$2, description=$3, amount=$4, currency=$5, original_amount=$6, fx_rate=$7 WHERE id=$8 AND account_id=$9",
+		in.SourceID, d, in.Description, idr, curCode, origAmount, fxRate, id, aid); err != nil {
 		dbError(w, err)
 		return
 	}

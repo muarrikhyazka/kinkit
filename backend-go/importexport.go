@@ -88,13 +88,37 @@ func validDate(s string) bool {
 	return err == nil
 }
 
-var spendingExportHeader = []string{"id", "date", "description", "category", "main_category", "amount", "checked", "source", "has_receipt", "created_at"}
+// optString / optFloat render nullable columns as CSV cells ("" for NULL).
+func optString(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func optFloat(p *float64) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*p, 'f', -1, 64)
+}
+
+// floatOrNil keeps NULL as nil for typed XLSX cells.
+func floatOrNil(p *float64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+var spendingExportHeader = []string{"id", "date", "description", "category", "main_category", "amount", "checked", "source", "has_receipt", "created_at", "currency", "original_amount", "fx_rate"}
 
 // spendingExportQuery builds the spending export query for an account,
 // optionally limited to an inclusive date range.
 func spendingExportQuery(aid int64, from, to string) (q string, args []any, err error) {
 	q = `SELECT sp.id, sp.tx_date::text, sp.description, COALESCE(c.name, sp.category_name, ''), COALESCE(c.main_category, ''),
-	            sp.amount, sp.checked, sp.source, sp.receipt_path IS NOT NULL, sp.created_at
+	            sp.amount, sp.checked, sp.source, sp.receipt_path IS NOT NULL, sp.created_at,
+	            sp.currency, sp.original_amount::float8, sp.fx_rate::float8
 	     FROM spending sp LEFT JOIN categories c ON c.id = sp.category_id WHERE sp.account_id=$1`
 	args = []any{aid}
 	if from != "" {
@@ -150,12 +174,14 @@ func (app *App) handleExportSpendingCSV(w http.ResponseWriter, r *http.Request) 
 		var date, desc, cat, mainCat, source string
 		var checked, hasReceipt bool
 		var created time.Time
-		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created); err != nil {
+		var cur *string
+		var orig, rate *float64
+		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created, &cur, &orig, &rate); err != nil {
 			return // headers already sent; truncated file is the best we can do
 		}
 		_ = cw.Write([]string{strconv.FormatInt(id, 10), date, csvSafe(desc), csvSafe(cat), mainCat,
 			strconv.FormatInt(amount, 10), strconv.FormatBool(checked), source, strconv.FormatBool(hasReceipt),
-			created.UTC().Format(time.RFC3339)})
+			created.UTC().Format(time.RFC3339), optString(cur), optFloat(orig), optFloat(rate)})
 	}
 	cw.Flush()
 }
@@ -186,11 +212,13 @@ func (app *App) handleExportSpendingXLSX(w http.ResponseWriter, r *http.Request)
 		var date, desc, cat, mainCat, source string
 		var checked, hasReceipt bool
 		var created time.Time
-		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created); err != nil {
+		var cur *string
+		var orig, rate *float64
+		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created, &cur, &orig, &rate); err != nil {
 			dbError(w, err)
 			return
 		}
-		data = append(data, []any{id, date, desc, cat, mainCat, amount, checked, source, hasReceipt, created.UTC().Format(time.RFC3339)})
+		data = append(data, []any{id, date, desc, cat, mainCat, amount, checked, source, hasReceipt, created.UTC().Format(time.RFC3339), derefStr(cur), floatOrNil(orig), floatOrNil(rate)})
 	}
 	if err := rows.Err(); err != nil {
 		dbError(w, err)

@@ -555,7 +555,7 @@ tbody tr:hover { background: var(--surface-2); }
 .modal-header h2 { margin: 0; font-size: var(--fs-lg); }
 
 .quick-add-rows { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; }
-.quick-add-row { display: grid; grid-template-columns: 140px 1fr 160px 140px 32px; gap: .5rem; align-items: center; }
+.quick-add-row { display: grid; grid-template-columns: 140px 1fr 160px 200px 32px; gap: .5rem; align-items: center; }
 .quick-add-row input, .quick-add-row select { width: 100%; }
 .quick-add-row .category-select { width: 100%; min-width: 0; }
 .quick-add-row .category-select select { flex: 1; min-width: 0; }
@@ -698,6 +698,11 @@ button.chip:hover:not(:disabled) { filter: none; border-color: var(--primary); }
 
 /* money input + shorthand hint */
 .money-input { position: relative; display: inline-block; }
+/* per-entry currency: a compact code select beside the amount, and the original amount under a converted one */
+.amount-field { display: flex; align-items: center; gap: .4rem; width: 100%; min-width: 0; }
+.amount-field > .money-input, .amount-field > input { flex: 1 1 auto; min-width: 0; width: 100%; }
+.currency-select { flex: 0 0 auto; width: auto; }
+.amount-original { display: block; font-size: var(--fs-xs); margin-top: .1rem; }
 .quick-add-row .money-input, .budget-cell .money-input, .responsive-table .money-input { width: 100%; }
 .money-input input { width: 100%; }
 .money-hint { position: absolute; left: 0; top: calc(100% + 3px); z-index: 5; background: var(--primary-fill); color: var(--on-primary); font-size: var(--fs-xs); font-weight: 600; padding: .1rem .45rem; border-radius: 6px; white-space: nowrap; pointer-events: none; }
@@ -783,7 +788,7 @@ button.chip:hover:not(:disabled) { filter: none; border-color: var(--primary); }
   .responsive-table td { border: none; padding: var(--s-1) 0; display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); text-align: right; }
   .responsive-table td[data-label]::before { content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; text-align: left; flex-shrink: 0; }
   .responsive-table td.row-actions { justify-content: flex-end; padding-top: .5rem; }
-  .responsive-table td > input:not([type="checkbox"]), .responsive-table td > .category-select, .responsive-table td > .money-input { max-width: 62%; }
+  .responsive-table td > input:not([type="checkbox"]), .responsive-table td > .category-select, .responsive-table td > .money-input, .responsive-table td > .amount-field { max-width: 62%; }
   .responsive-table td[colspan] { justify-content: flex-start; }
   .responsive-table tr:hover { background: transparent; }
 }

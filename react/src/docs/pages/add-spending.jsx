@@ -22,6 +22,9 @@ export function Content() {
 1.5k    ->  1.500
 1.5m    ->  1.500.000`}</Code>
 
+      <H2>Other currencies</H2>
+      <p>Pick a currency next to the amount to log a payment made abroad. Kinkit converts it to IDR at the current exchange rate and keeps the original amount, which you can see under the converted one in Spending.</p>
+
       <H2>Smart category</H2>
       <p>Kinkit remembers the category you last used for each description and fills it in for you (marked with a dashed outline). You can always change it.</p>
 

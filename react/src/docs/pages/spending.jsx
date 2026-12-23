@@ -14,6 +14,9 @@ export function Content() {
       <p>Under <strong>Transactions › Spending</strong> you see the full transaction list for the selected month. Search by description, filter by category, and click any column header to sort.</p>
       <Shot name="spending" alt="The spending list for a month." />
 
+      <H2>Other currencies</H2>
+      <p>Pick a currency next to the amount to log an expense in another currency. The box starts on your household currency. Kinkit converts the amount to IDR at the current exchange rate and keeps the original, which shows under the converted amount in the list. Totals and the budget always use the converted amount.</p>
+
       <H2>Edit and reconcile</H2>
       <ul>
         <li>Click the <IconEdit width={13} height={13} role="img" aria-label="edit" /> edit icon on a row to change its date, description, category or amount. <kbd>Enter</kbd> saves, <kbd>Esc</kbd> cancels.</li>

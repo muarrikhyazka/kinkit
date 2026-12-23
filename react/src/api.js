@@ -143,6 +143,21 @@ export function setCurrency(code) {
   const meta = CURRENCY_META[code] || CURRENCY_META.IDR
   _currency = { code: code || 'IDR', ...meta }
 }
+export function getCurrency() {
+  return _currency.code
+}
+// ISO codes an entry can be logged in (the keys of CURRENCY_META).
+export function currencyOptions() {
+  return Object.keys(CURRENCY_META)
+}
+const WHOLE_UNIT_CURRENCIES = ['IDR', 'JPY']
+// formatOriginal shows an amount in its own currency (no FX conversion), e.g. "$12.50".
+export function formatOriginal(originalAmount, code) {
+  const meta = CURRENCY_META[code] || CURRENCY_META.IDR
+  const digits = WHOLE_UNIT_CURRENCIES.includes(code) ? 0 : 2
+  const v = Number(originalAmount) || 0
+  return meta.symbol + v.toLocaleString(meta.locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
 // Call once on app load (AuthContext) to populate the FX table used below.
 export async function fetchFxRates() {
   try {

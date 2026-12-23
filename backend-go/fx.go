@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -86,4 +88,85 @@ func (app *App) handleFxRates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, cached)
+}
+
+// fxRatesFn is the rate source for entries typed in a foreign currency. Tests
+// override it so they never touch the network.
+var fxRatesFn = getFxRates
+
+var (
+	errUnsupportedCurrency = errors.New("unsupported currency")
+	errNoExchangeRate      = errors.New("exchange rate unavailable")
+	errAmountNotPositive   = errors.New("amount must be positive")
+)
+
+// convertToIDR turns amount (in currency) into whole IDR. rates[X] is units of
+// X per 1 IDR, so IDR = amount / rates[X]. An empty currency or IDR rounds the
+// amount as is.
+func convertToIDR(amount float64, currency string, rates map[string]float64) (int64, error) {
+	code := strings.ToUpper(strings.TrimSpace(currency))
+	if code == "" || code == "IDR" {
+		return int64(math.Round(amount)), nil
+	}
+	if _, ok := currencies[code]; !ok {
+		return 0, errUnsupportedCurrency
+	}
+	rate := rates[code]
+	if rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {
+		return 0, errNoExchangeRate
+	}
+	return int64(math.Round(amount / rate)), nil
+}
+
+// resolveEntryMoney converts a request amount typed in currency into the IDR
+// amount to store. For a foreign currency it also returns the code, the typed
+// amount and the rate used; for IDR those are nil, so the row keeps NULLs.
+func resolveEntryMoney(amount float64, currency string) (idr int64, cur *string, orig *float64, rate *float64, err error) {
+	if math.IsNaN(amount) || math.IsInf(amount, 0) {
+		return 0, nil, nil, nil, errAmountNotPositive
+	}
+	code := strings.ToUpper(strings.TrimSpace(currency))
+	if code == "" || code == "IDR" {
+		// IDR keeps the pre-existing rules: callers validate the sign themselves.
+		idr, err = convertToIDR(amount, "", nil)
+		return idr, nil, nil, nil, err
+	}
+	if amount <= 0 {
+		return 0, nil, nil, nil, errAmountNotPositive
+	}
+	var rates map[string]float64
+	if fc := fxRatesFn(); fc != nil {
+		rates = fc.Rates
+	}
+	idr, err = convertToIDR(amount, code, rates)
+	if err != nil {
+		return 0, nil, nil, nil, err
+	}
+	if idr <= 0 {
+		return 0, nil, nil, nil, errAmountNotPositive
+	}
+	r := rates[code]
+	return idr, &code, &amount, &r, nil
+}
+
+// resolvePositiveEntryMoney is resolveEntryMoney for entries that must be
+// positive in every currency (income, recurring rules).
+func resolvePositiveEntryMoney(amount float64, currency string) (idr int64, cur *string, orig *float64, rate *float64, err error) {
+	idr, cur, orig, rate, err = resolveEntryMoney(amount, currency)
+	if err == nil && idr <= 0 {
+		err = errAmountNotPositive
+	}
+	return
+}
+
+// writeMoneyError maps resolveEntryMoney / convertToIDR errors to HTTP replies.
+func writeMoneyError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errUnsupportedCurrency):
+		jsonError(w, http.StatusBadRequest, "unsupported currency")
+	case errors.Is(err, errNoExchangeRate):
+		jsonError(w, http.StatusServiceUnavailable, "exchange rate unavailable, try again later")
+	default:
+		jsonError(w, http.StatusBadRequest, err.Error())
+	}
 }

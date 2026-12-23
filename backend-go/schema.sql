@@ -765,3 +765,18 @@ CREATE INDEX IF NOT EXISTS widget_boards_account_idx ON widget_boards(account_id
 -- A TV/car share link can show one board (NULL = the classic month summary).
 ALTER TABLE tv_tokens ADD COLUMN IF NOT EXISTS board_id BIGINT REFERENCES widget_boards(id) ON DELETE SET NULL;
 -- === end widget boards ===
+
+-- === per-entry multicurrency ===
+-- currency: the code an entry was typed in (NULL = IDR). amount stays the IDR
+-- value every aggregate sums; original_amount is the typed foreign amount and
+-- fx_rate the rate used (units of currency per 1 IDR).
+ALTER TABLE spending ADD COLUMN IF NOT EXISTS currency TEXT;
+ALTER TABLE spending ADD COLUMN IF NOT EXISTS original_amount NUMERIC;
+ALTER TABLE spending ADD COLUMN IF NOT EXISTS fx_rate NUMERIC;
+ALTER TABLE income_entries ADD COLUMN IF NOT EXISTS currency TEXT;
+ALTER TABLE income_entries ADD COLUMN IF NOT EXISTS original_amount NUMERIC;
+ALTER TABLE income_entries ADD COLUMN IF NOT EXISTS fx_rate NUMERIC;
+ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS currency TEXT;
+ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS original_amount NUMERIC;
+ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS fx_rate NUMERIC;
+-- === end per-entry multicurrency ===

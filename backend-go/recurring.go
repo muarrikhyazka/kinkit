@@ -146,6 +146,9 @@ type recurringRow struct {
 	Active            bool      `json:"active"`
 	NextDate          *string   `json:"next_date"`
 	CreatedAt         time.Time `json:"created_at"`
+	Currency          *string   `json:"currency"`        // NULL = IDR; else the typed currency code
+	OriginalAmount    *float64  `json:"original_amount"` // typed amount in Currency
+	FxRate            *float64  `json:"fx_rate"`         // units of Currency per 1 IDR used for the last conversion
 }
 
 // recurringInput is the create/patch body. PATCH decodes the body over the
@@ -153,7 +156,8 @@ type recurringRow struct {
 type recurringInput struct {
 	Description string  `json:"description"`
 	CategoryID  *int64  `json:"category_id"`
-	Amount      int64   `json:"amount"`
+	Amount      float64 `json:"amount"`
+	Currency    string  `json:"currency"`
 	Frequency   string  `json:"frequency"`
 	DayOfMonth  *int    `json:"day_of_month"`
 	Weekday     *int    `json:"weekday"`
@@ -181,14 +185,12 @@ func parseDatePtr(s *string) (*time.Time, error) {
 	return &t, nil
 }
 
-// normalize validates in and fills defaults; returns the parsed dates.
+// normalize validates in and fills defaults; returns the parsed dates. The
+// amount is converted by the handlers (resolveEntryMoney), not here.
 func (in *recurringInput) normalize(ctx context.Context, app *App, aid int64) (start time.Time, end *time.Time, err error) {
 	in.Description = strings.TrimSpace(in.Description)
 	if in.Description == "" {
 		return start, nil, fmt.Errorf("description is required")
-	}
-	if in.Amount <= 0 {
-		return start, nil, fmt.Errorf("amount must be positive")
 	}
 	if in.Frequency == "" {
 		in.Frequency = "monthly"
@@ -248,7 +250,8 @@ func ruleFromRow(freq string, dom, wd *int, start time.Time, end *time.Time) rec
 }
 
 const recurringSelect = `SELECT r.id, r.description, r.category_id, c.name, r.amount, r.frequency, r.day_of_month, r.weekday,
-       r.start_date, r.end_date, r.last_generated_date, r.active, r.created_at
+       r.start_date, r.end_date, r.last_generated_date, r.active, r.created_at,
+       r.currency, r.original_amount::float8, r.fx_rate::float8
   FROM recurring_transactions r LEFT JOIN categories c ON c.id = r.category_id`
 
 func (app *App) loadRecurring(ctx context.Context, where string, args ...any) ([]recurringRow, error) {
@@ -264,7 +267,8 @@ func (app *App) loadRecurring(ctx context.Context, where string, args ...any) ([
 		var start time.Time
 		var end, last *time.Time
 		if err := rows.Scan(&rr.ID, &rr.Description, &rr.CategoryID, &rr.CategoryName, &rr.Amount, &rr.Frequency,
-			&rr.DayOfMonth, &rr.Weekday, &start, &end, &last, &rr.Active, &rr.CreatedAt); err != nil {
+			&rr.DayOfMonth, &rr.Weekday, &start, &end, &last, &rr.Active, &rr.CreatedAt,
+			&rr.Currency, &rr.OriginalAmount, &rr.FxRate); err != nil {
 			return nil, err
 		}
 		rr.StartDate = start.Format(isoDateLayout)
@@ -292,12 +296,15 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		catID         *int64
 		catName       *string
 		amount        int64
+		currency      *string
+		origAmount    *float64
+		fxRate        *float64
 		rule          recurRule
 		lastGenerated *time.Time
 	}
 	rows, err := app.DB.Query(ctx,
 		`SELECT r.id, r.account_id, r.description, r.category_id, c.name, r.amount, r.frequency, r.day_of_month, r.weekday,
-		        r.start_date, r.end_date, r.last_generated_date
+		        r.start_date, r.end_date, r.last_generated_date, r.currency, r.original_amount::float8, r.fx_rate::float8
 		   FROM recurring_transactions r LEFT JOIN categories c ON c.id = r.category_id
 		  WHERE r.active AND ($1::bigint = 0 OR r.account_id = $1) AND ($2::bigint = 0 OR r.id = $2)
 		    AND (r.last_generated_date IS NULL OR r.last_generated_date < $3)`, aid, ruleID, moneyUTCDate(today))
@@ -311,7 +318,8 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		var dom, wd *int
 		var start time.Time
 		var end *time.Time
-		if err := rows.Scan(&d.id, &d.aid, &d.desc, &d.catID, &d.catName, &d.amount, &freq, &dom, &wd, &start, &end, &d.lastGenerated); err != nil {
+		if err := rows.Scan(&d.id, &d.aid, &d.desc, &d.catID, &d.catName, &d.amount, &freq, &dom, &wd, &start, &end, &d.lastGenerated,
+			&d.currency, &d.origAmount, &d.fxRate); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -323,6 +331,20 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		return 0, err
 	}
 
+	// Foreign-currency rules are re-converted at the current rate, fetched at
+	// most once per pass. Without a rate the rule's stored IDR amount is used.
+	var rates map[string]float64
+	ratesLoaded := false
+	currentRates := func() map[string]float64 {
+		if !ratesLoaded {
+			ratesLoaded = true
+			if fc := fxRatesFn(); fc != nil {
+				rates = fc.Rates
+			}
+		}
+		return rates
+	}
+
 	created := 0
 	for _, d := range list {
 		from, to := pendingRecurringRange(d.rule.Start, d.lastGenerated, today)
@@ -331,11 +353,19 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		if len(dates) == maxRecurringCatchUp {
 			scanned = dates[len(dates)-1] // capped: resume after the last one next pass
 		}
+		amount, currency, origAmount, fxRate := d.amount, d.currency, d.origAmount, d.fxRate
+		if d.currency != nil && d.origAmount != nil {
+			if idr, err := convertToIDR(*d.origAmount, *d.currency, currentRates()); err == nil {
+				rate := currentRates()[strings.ToUpper(*d.currency)]
+				amount, fxRate = idr, &rate
+			}
+		}
 		for _, day := range dates {
 			tag, err := app.DB.Exec(ctx,
-				"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id) "+
-					"VALUES ($1,$2,$3,$4,$5,$6,'recurring',$7) ON CONFLICT (account_id, client_id) DO NOTHING",
-				d.aid, day, d.desc, d.catID, d.catName, d.amount, fmt.Sprintf("recurring:%d:%s", d.id, day.Format(isoDateLayout)))
+				"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, currency, original_amount, fx_rate) "+
+					"VALUES ($1,$2,$3,$4,$5,$6,'recurring',$7,$8,$9,$10) ON CONFLICT (account_id, client_id) DO NOTHING",
+				d.aid, day, d.desc, d.catID, d.catName, amount, fmt.Sprintf("recurring:%d:%s", d.id, day.Format(isoDateLayout)),
+				currency, origAmount, fxRate)
 			if err != nil {
 				return created, err
 			}
@@ -374,6 +404,11 @@ func (app *App) handleAddRecurring(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	idr, curCode, origAmount, fxRate, err := resolvePositiveEntryMoney(in.Amount, in.Currency)
+	if err != nil {
+		writeMoneyError(w, err)
+		return
+	}
 	start, end, err := in.normalize(ctx, app, aid)
 	if err != nil {
 		jsonError(w, http.StatusBadRequest, err.Error())
@@ -382,9 +417,9 @@ func (app *App) handleAddRecurring(w http.ResponseWriter, r *http.Request) {
 	active := in.Active == nil || *in.Active
 	var id int64
 	if err := app.DB.QueryRow(ctx,
-		"INSERT INTO recurring_transactions (account_id, description, category_id, amount, frequency, day_of_month, weekday, start_date, end_date, active) "+
-			"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
-		aid, in.Description, in.CategoryID, in.Amount, in.Frequency, in.DayOfMonth, in.Weekday, start, end, active).Scan(&id); err != nil {
+		"INSERT INTO recurring_transactions (account_id, description, category_id, amount, frequency, day_of_month, weekday, start_date, end_date, active, currency, original_amount, fx_rate) "+
+			"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
+		aid, in.Description, in.CategoryID, idr, in.Frequency, in.DayOfMonth, in.Weekday, start, end, active, curCode, origAmount, fxRate).Scan(&id); err != nil {
 		dbError(w, err)
 		return
 	}
@@ -421,12 +456,29 @@ func (app *App) handleUpdateRecurring(w http.ResponseWriter, r *http.Request) {
 	cur := existing[0]
 	wasActive := cur.Active
 	in := recurringInput{
-		Description: cur.Description, CategoryID: cur.CategoryID, Amount: cur.Amount, Frequency: cur.Frequency,
+		Description: cur.Description, CategoryID: cur.CategoryID, Amount: float64(cur.Amount), Frequency: cur.Frequency,
 		DayOfMonth: cur.DayOfMonth, Weekday: cur.Weekday, StartDate: cur.StartDate, EndDate: cur.EndDate, Active: &wasActive,
 	}
-	if err := decodeJSON(r, &in); err != nil {
+	keys, err := decodeBodyKeys(r, &in)
+	if err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid json")
 		return
+	}
+	idr, curCode, origAmount, fxRate := cur.Amount, cur.Currency, cur.OriginalAmount, cur.FxRate
+	_, amountSent := keys["amount"]
+	_, currencySent := keys["currency"]
+	if amountSent || currencySent {
+		base := float64(cur.Amount)
+		if cur.OriginalAmount != nil {
+			base = *cur.OriginalAmount
+		}
+		if amountSent {
+			base = in.Amount
+		}
+		if idr, curCode, origAmount, fxRate, err = resolvePositiveEntryMoney(base, in.Currency); err != nil {
+			writeMoneyError(w, err)
+			return
+		}
 	}
 	start, end, err := in.normalize(ctx, app, aid)
 	if err != nil {
@@ -441,10 +493,11 @@ func (app *App) handleUpdateRecurring(w http.ResponseWriter, r *http.Request) {
 	if _, err := app.DB.Exec(ctx,
 		`UPDATE recurring_transactions SET description=$1, category_id=$2, amount=$3, frequency=$4, day_of_month=$5, weekday=$6,
 		        start_date=$7, end_date=$8, active=$9,
-		        last_generated_date = CASE WHEN $10 THEN GREATEST(COALESCE(last_generated_date, $11), $11) ELSE last_generated_date END
+		        last_generated_date = CASE WHEN $10 THEN GREATEST(COALESCE(last_generated_date, $11), $11) ELSE last_generated_date END,
+		        currency=$14, original_amount=$15, fx_rate=$16
 		  WHERE id=$12 AND account_id=$13`,
-		in.Description, in.CategoryID, in.Amount, in.Frequency, in.DayOfMonth, in.Weekday, start, end, active,
-		resume, yesterday, id, aid); err != nil {
+		in.Description, in.CategoryID, idr, in.Frequency, in.DayOfMonth, in.Weekday, start, end, active,
+		resume, yesterday, id, aid, curCode, origAmount, fxRate); err != nil {
 		dbError(w, err)
 		return
 	}

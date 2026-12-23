@@ -20,6 +20,14 @@ double asDouble(dynamic v, [double fallback = 0]) {
   return fallback;
 }
 
+/// Accepts int, double or numeric string; null when absent or unparseable.
+num? asNumOrNull(dynamic v) {
+  if (v == null) return null;
+  if (v is num) return v;
+  if (v is String) return num.tryParse(v);
+  return null;
+}
+
 String asString(dynamic v, [String fallback = '']) => v == null ? fallback : v.toString();
 
 String? asStringOrNull(dynamic v) => v?.toString();
@@ -171,6 +179,11 @@ class SpendingRow {
   final bool hasReceipt;
   final int? memberId;
   final String? memberName;
+  // Entry currency (null = entered in IDR). [amount] is always the IDR value;
+  // [originalAmount] and [fxRate] are set only for foreign-currency entries.
+  final String? currency;
+  final num? originalAmount;
+  final num? fxRate;
 
   const SpendingRow({
     required this.id,
@@ -185,6 +198,9 @@ class SpendingRow {
     this.hasReceipt = false,
     this.memberId,
     this.memberName,
+    this.currency,
+    this.originalAmount,
+    this.fxRate,
   });
 
   factory SpendingRow.fromJson(Json j) => SpendingRow(
@@ -200,6 +216,9 @@ class SpendingRow {
         hasReceipt: asBool(j['has_receipt']),
         memberId: asIntOrNull(j['member_id']),
         memberName: asStringOrNull(j['member_name']),
+        currency: asStringOrNull(j['currency']),
+        originalAmount: asNumOrNull(j['original_amount']),
+        fxRate: asNumOrNull(j['fx_rate']),
       );
 }
 
@@ -231,6 +250,10 @@ class IncomeEntry {
   final String txDate;
   final String description;
   final int amount;
+  // Entry currency (null = entered in IDR); see SpendingRow.
+  final String? currency;
+  final num? originalAmount;
+  final num? fxRate;
 
   const IncomeEntry({
     required this.id,
@@ -239,6 +262,9 @@ class IncomeEntry {
     required this.txDate,
     this.description = '',
     required this.amount,
+    this.currency,
+    this.originalAmount,
+    this.fxRate,
   });
 
   factory IncomeEntry.fromJson(Json j) => IncomeEntry(
@@ -248,6 +274,9 @@ class IncomeEntry {
         txDate: asString(j['tx_date']),
         description: asString(j['description']),
         amount: asInt(j['amount']),
+        currency: asStringOrNull(j['currency']),
+        originalAmount: asNumOrNull(j['original_amount']),
+        fxRate: asNumOrNull(j['fx_rate']),
       );
 }
 

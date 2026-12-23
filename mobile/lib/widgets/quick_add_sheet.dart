@@ -44,10 +44,21 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   DateTime _date = DateTime.now();
   bool _saving = false;
   String? _error;
+  // Entry currency, defaulting to the household currency from /api/me.
+  String _currency = 'IDR';
   // Idempotency key: a retried save after a flaky network never duplicates.
   String _clientId = _newClientId();
 
   static String _newClientId() => 'm-${DateTime.now().microsecondsSinceEpoch}';
+
+  bool get _foreign => isForeignEntry(_currency);
+
+  @override
+  void initState() {
+    super.initState();
+    final household = ref.read(meProvider)?.currency ?? 'IDR';
+    if (currencyMeta.containsKey(household)) _currency = household;
+  }
 
   @override
   void dispose() {
@@ -68,7 +79,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return;
-    final amount = parseAmount(_amount.text)!;
+    final num amount = _foreign ? parseDecimalAmount(_amount.text)! : parseAmount(_amount.text)!;
     final api = ref.read(apiProvider);
     setState(() => _saving = true);
     try {
@@ -79,6 +90,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           category: _category ?? '',
           amount: amount,
           clientId: _clientId,
+          currency: _currency,
         );
         invalidateSpending(ref);
       } else {
@@ -88,11 +100,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           sourceId: _sourceId,
           description: _note.text.trim(),
           clientId: _clientId,
+          currency: _currency,
         );
         invalidateIncome(ref);
       }
       if (!mounted) return;
-      final money = MoneyFormatter.idr(amount);
+      final money = _foreign ? formatOriginal(amount, _currency) : MoneyFormatter.idr(amount);
       showSnack(context, _kind == QuickAddKind.spending ? 'Spending $money saved' : 'Income $money saved');
       Navigator.of(context).pop();
     } catch (e) {
@@ -135,7 +148,21 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 ),
                 const SizedBox(height: 16),
               ],
-              AmountField(controller: _amount, autofocus: true, textInputAction: TextInputAction.next),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: AmountField(
+                      controller: _amount,
+                      currency: _currency,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(width: 116, child: _currencyField()),
+                ],
+              ),
               const SizedBox(height: 12),
               setup.when(
                 loading: () => const LinearProgressIndicator(),
@@ -207,6 +234,20 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       decoration: const InputDecoration(labelText: 'Category'),
       onChanged: (v) => setState(() => _category = v),
       validator: (v) => (v == null || v.isEmpty) ? 'Pick a category' : null,
+    );
+  }
+
+  Widget _currencyField() {
+    return DropdownButtonFormField<String>(
+      value: _currency,
+      isExpanded: true,
+      decoration: const InputDecoration(labelText: 'Currency'),
+      items: [
+        for (final code in currencyMeta.keys) DropdownMenuItem<String>(value: code, child: Text(code)),
+      ],
+      onChanged: (v) {
+        if (v != null) setState(() => _currency = v);
+      },
     );
   }
 

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { api, formatRupiah, todayISO, MONTH_NAMES } from '../api'
+import { api, formatRupiah, formatOriginal, todayISO, MONTH_NAMES } from '../api'
+import { AmountField, editFields, originalLabel, householdCurrency, toAmount, hasAmount, isForeign } from '../CurrencyAmount.jsx'
 import { useYearMonth } from '../YearContext.jsx'
 import { useApi, useSetup } from '../useApi'
 import { useToast, useHiddenIds } from '../Toast.jsx'
 import Modal from '../Modal.jsx'
-import MoneyInput from '../MoneyInput.jsx'
 import PageHeader from '../PageHeader.jsx'
 import StatCard from '../StatCard.jsx'
 import { SkeletonStats, SkeletonCard } from '../Skeleton.jsx'
@@ -21,14 +21,18 @@ function defaultDate(year, month) {
 
 function EditIncomeModal({ entry, sources, onClose, onSaved }) {
   const toast = useToast()
-  const [form, setForm] = useState({ tx_date: entry.tx_date, source_id: entry.source_id ?? '', description: entry.description, amount: entry.amount })
+  const [form, setForm] = useState(() => ({ tx_date: entry.tx_date, source_id: entry.source_id ?? '', description: entry.description, ...editFields(entry) }))
   const [error, setError] = useState('')
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   async function submit(e) {
     e.preventDefault()
+    if (!hasAmount(form.amount, form.currency)) { setError('Enter a positive amount'); return }
     try {
-      await api.updateIncome(entry.id, { ...form, source_id: form.source_id ? Number(form.source_id) : null, amount: Number(form.amount) })
+      await api.updateIncome(entry.id, {
+        tx_date: form.tx_date, description: form.description, currency: form.currency,
+        source_id: form.source_id ? Number(form.source_id) : null, amount: toAmount(form.amount, form.currency),
+      })
       toast.success('Income updated')
       onSaved()
     } catch (err) { setError(err.message) }
@@ -46,7 +50,9 @@ function EditIncomeModal({ entry, sources, onClose, onSaved }) {
           </select>
         </label>
         <label>Description<input data-autofocus value={form.description} onChange={e => set('description', e.target.value)} /></label>
-        <label>Amount<MoneyInput value={form.amount} onChange={v => set('amount', v)} required /></label>
+        <label>Amount
+          <AmountField currency={form.currency} amount={form.amount} onChange={patch => setForm(f => ({ ...f, ...patch }))} required />
+        </label>
         <div className="money-form-actions span-2">
           <button type="button" className="secondary" onClick={onClose}>Cancel</button>
           <button type="submit">Save</button>
@@ -66,27 +72,30 @@ export const onIncomeChanged = fn => {
 /** Add-income form, used on the Income page and in the quick-add modal. */
 export function IncomeForm({ initialDate, onSaved, autoFocus, stacked }) {
   const { incomeSources } = useSetup()
+  const { user } = useAuth()
   const toast = useToast()
-  const [form, setForm] = useState({ tx_date: '', source_id: '', description: '', amount: '' })
+  const [form, setForm] = useState(() => ({ tx_date: '', source_id: '', description: '', amount: '', currency: householdCurrency(user) }))
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   const date = form.tx_date || initialDate || todayISO()
 
   async function add(e) {
     e.preventDefault()
-    if (!(Number(form.amount) > 0)) return
+    if (!hasAmount(form.amount, form.currency) || !(toAmount(form.amount, form.currency) > 0)) return
     const payload = {
       tx_date: date,
       source_id: form.source_id ? Number(form.source_id) : null,
       description: form.description.trim(),
-      amount: Number(form.amount),
+      amount: toAmount(form.amount, form.currency),
+      currency: form.currency,
       client_id: `web:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
     }
     setSaving(true)
     try {
       await api.addIncome(payload)
       setForm(f => ({ ...f, description: '', amount: '' }))
-      toast.success(`Added ${formatRupiah(payload.amount)} income`)
+      const shown = isForeign(form) ? formatOriginal(payload.amount, form.currency) : formatRupiah(payload.amount)
+      toast.success(`Added ${shown} income`)
       window.dispatchEvent(new Event(INCOME_EVENT))
       onSaved && onSaved(payload)
     } catch (err) { toast.error(err.message) } finally { setSaving(false) }
@@ -100,7 +109,8 @@ export function IncomeForm({ initialDate, onSaved, autoFocus, stacked }) {
         {incomeSources.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
       <input placeholder="Description (optional)" aria-label="Description" value={form.description} onChange={e => set('description', e.target.value)} />
-      <MoneyInput placeholder="Amount (e.g. 10m)" aria-label="Amount" value={form.amount} onChange={v => set('amount', v)} required />
+      <AmountField placeholder="Amount (e.g. 10m)" aria-label="Amount" currency={form.currency} amount={form.amount}
+        onChange={patch => setForm(f => ({ ...f, ...patch }))} required />
       <button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Add income'}</button>
     </form>
   )
@@ -161,7 +171,10 @@ export default function Income() {
                   <td data-label="Date">{prettyDate(r.tx_date)}</td>
                   <td data-label="Source">{r.source_name || <span className="muted">-</span>}</td>
                   <td data-label="Description">{r.description || <span className="muted">-</span>}</td>
-                  <td data-label="Amount" className="num text-positive">{formatRupiah(r.amount)}</td>
+                  <td data-label="Amount" className="num text-positive">
+                    {formatRupiah(r.amount)}
+                    {originalLabel(r) && <span className="muted amount-original">{originalLabel(r)}</span>}
+                  </td>
                   <td className="row-actions">
                     <button className="icon-btn" onClick={() => setEditing(r)} aria-label={`Edit income of ${formatRupiah(r.amount)}`} title="Edit"><IconEdit width={14} height={14} /></button>
                     <button className="icon-btn danger round" onClick={() => remove(r)} aria-label={`Delete income of ${formatRupiah(r.amount)}`} title="Delete"><IconClose width={14} height={14} /></button>

@@ -81,6 +81,8 @@ class _SpendingScreenState extends ConsumerState<SpendingScreen> {
                 _kv(ctx, 'Date', prettyDate(r.txDate)),
                 _kv(ctx, 'Category', [r.categoryName ?? 'Other', if (r.categoryMaster != null) '(${r.categoryMaster})'].join(' ')),
                 if (r.memberName != null) _kv(ctx, 'Logged by', r.memberName!),
+                if (isForeignEntry(r.currency) && r.originalAmount != null)
+                  _kv(ctx, 'Entered as', formatOriginal(r.originalAmount!, r.currency!)),
                 _kv(ctx, 'Source', r.source),
                 if (r.hasReceipt) _kv(ctx, 'Receipt', 'Attached (view on web)'),
                 const SizedBox(height: 16),
@@ -268,6 +270,9 @@ class _SpendingScreenState extends ConsumerState<SpendingScreen> {
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Text(money.format(r.amount), style: TextStyle(fontWeight: FontWeight.w600, color: p.text, fontFeatures: kTabular)),
+          if (isForeignEntry(r.currency) && r.originalAmount != null)
+            Text(formatOriginal(r.originalAmount!, r.currency!),
+                style: TextStyle(fontSize: 12, color: p.muted, fontFeatures: kTabular)),
           if (r.checked) Icon(Icons.check, size: 14, color: p.success),
         ],
       ),

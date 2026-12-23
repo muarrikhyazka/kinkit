@@ -155,7 +155,10 @@ Like the web's `formatRupiah`, the app converts IDR to the household currency
 prints `symbol + grouped digits` using that currency's locale via `intl`
 (`Rp1.250.000`, `$75`, `€1.234`). Unknown rates fall back to showing IDR.
 Amount inputs are entered in IDR (with web-style shorthand: `25k`, `2rb`,
-`1.5jt`).
+`1.5jt`), or in another currency picked in the Currency dropdown next to the
+amount (decimals allowed, up to 2). The server converts a foreign entry to IDR;
+the row keeps the IDR `amount` and shows the original under it (`USD $12.50`).
+Rows without a `currency` are IDR entries.
 
 ## Feature / API endpoint map
 
@@ -168,8 +171,8 @@ Amount inputs are entered in IDR (with web-style shorthand: `25k`, `2rb`,
 | Today | Today | `GET /api/today` (greeting + sections; item actions call the reminder/chore endpoints below), `GET /api/spending?year&month&per_page`, `GET /api/report/{y}/{m}`, `GET /api/gamification` |
 | Dashboard (month summary) | Money > Dashboard | `GET /api/report/{y}/{m}`, `GET /api/report/month-compare/{y}/{m}`, `GET /api/spending?year&month&page&per_page` |
 | Spending list / delete / check | Money > Spending | `GET /api/spending`, `DELETE /api/spending/{id}`, `PATCH /api/spending/{id}` `{checked}` |
-| Quick add spending | FAB sheet | `POST /api/spending` `{tx_date, description, category, amount, source: "mobile", client_id}` |
-| Income list / add / delete | Money > Income, FAB sheet | `GET /api/income?year&month`, `POST /api/income` `{tx_date, amount, source_id, description, client_id}`, `DELETE /api/income/{id}` |
+| Quick add spending | FAB sheet | `POST /api/spending` `{tx_date, description, category, amount, source: "mobile", client_id}` plus optional `currency` (ISO code; absent = IDR, otherwise `amount` is in that currency with up to 2 decimals) |
+| Income list / add / delete | Money > Income, FAB sheet | `GET /api/income?year&month`, `POST /api/income` `{tx_date, amount, source_id, description, client_id}` plus the same optional `currency` as spending, `DELETE /api/income/{id}` |
 | Budget (read + edit) | Money > Budget | `GET /api/budgeting/{year}`, `GET /api/budgeting/{year}/actuals`, `POST /api/budgeting/income` `{year, month, source_id, amount}`, `POST /api/budgeting/expense` `{year, month, category_id, amount}` |
 | Goals + contribute | Money > Goals | `GET /api/goals`, `POST /api/goals`, `POST /api/goals/{id}/contribute` `{amount}` (negative = withdraw), `DELETE /api/goals/{id}` |
 | Leaderboard (points, levels, badges) | More > Family > Leaderboard (web: `/family`) | `GET /api/gamification` |

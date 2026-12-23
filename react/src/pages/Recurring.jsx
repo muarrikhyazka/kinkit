@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { api, formatRupiah, todayISO, notifySpendingChanged } from '../api'
+import { useAuth } from '../AuthContext.jsx'
+import { AmountField, editFields, originalLabel, householdCurrency, toAmount, hasAmount } from '../CurrencyAmount.jsx'
 import { useApi, useSetup } from '../useApi'
 import { useToast, useHiddenIds } from '../Toast.jsx'
 import Modal from '../Modal.jsx'
-import MoneyInput from '../MoneyInput.jsx'
 import PageHeader from '../PageHeader.jsx'
 import { SkeletonCard } from '../Skeleton.jsx'
 import { IconClose, IconEdit, IconPlus } from '../icons.jsx'
@@ -34,34 +35,36 @@ export function prettyDate(iso) {
   return `${d} ${MONTH_NAMES_SHORT[m - 1]} ${y}`
 }
 
-function emptyForm() {
+function emptyForm(currency) {
   const today = todayISO()
   return {
-    description: '', category_id: '', amount: '', frequency: 'monthly',
+    description: '', category_id: '', amount: '', currency, frequency: 'monthly',
     day_of_month: Number(today.slice(8, 10)), weekday: new Date().getUTCDay(), start_date: today, end_date: '',
   }
 }
 
 function RecurringModal({ initial, categories, onClose, onSaved }) {
   const toast = useToast()
+  const { user } = useAuth()
   const [form, setForm] = useState(() => (initial
     ? {
-        description: initial.description, category_id: initial.category_id ?? '', amount: initial.amount,
+        description: initial.description, category_id: initial.category_id ?? '', ...editFields(initial),
         frequency: initial.frequency, day_of_month: initial.day_of_month ?? 1, weekday: initial.weekday ?? 1,
         start_date: initial.start_date, end_date: initial.end_date ?? '',
       }
-    : emptyForm()))
+    : emptyForm(householdCurrency(user))))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   async function submit(e) {
     e.preventDefault()
-    if (!form.description.trim() || !(Number(form.amount) > 0)) { setError('Description and a positive amount are required.'); return }
+    if (!form.description.trim() || !hasAmount(form.amount, form.currency) || !(toAmount(form.amount, form.currency) > 0)) { setError('Description and a positive amount are required.'); return }
     const payload = {
       description: form.description.trim(),
       category_id: form.category_id ? Number(form.category_id) : null,
-      amount: Number(form.amount),
+      amount: toAmount(form.amount, form.currency),
+      currency: form.currency,
       frequency: form.frequency,
       start_date: form.start_date,
       end_date: form.end_date || null,
@@ -89,7 +92,7 @@ function RecurringModal({ initial, categories, onClose, onSaved }) {
           <input data-autofocus value={form.description} onChange={e => set('description', e.target.value)} placeholder="Rent, Netflix, gym..." required />
         </label>
         <label>Amount
-          <MoneyInput value={form.amount} onChange={v => set('amount', v)} placeholder="e.g. 1.5m" required />
+          <AmountField currency={form.currency} amount={form.amount} onChange={patch => setForm(f => ({ ...f, ...patch }))} placeholder="e.g. 1.5m" required />
         </label>
         <label>Category
           <select value={form.category_id} onChange={e => set('category_id', e.target.value)}>
@@ -199,7 +202,10 @@ export default function Recurring() {
                       {describeSchedule(r)}
                       {r.end_date && <div className="muted">until {prettyDate(r.end_date)}</div>}
                     </td>
-                    <td data-label="Amount" className="num">{formatRupiah(r.amount)}</td>
+                    <td data-label="Amount" className="num">
+                      {formatRupiah(r.amount)}
+                      {originalLabel(r) && <span className="muted amount-original">{originalLabel(r)}</span>}
+                    </td>
                     <td data-label="Next">{r.active ? (r.next_date ? prettyDate(r.next_date) : <span className="muted">Ended</span>) : <span className="tag">Paused</span>}</td>
                     <td className="row-actions">
                       <button className="icon-btn" onClick={() => toggle(r)} aria-label={r.active ? `Pause "${r.description}"` : `Resume "${r.description}"`} title={r.active ? 'Pause' : 'Resume'}>

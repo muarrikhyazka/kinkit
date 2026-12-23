@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -115,4 +116,19 @@ func requireLogin(app *App, h func(http.ResponseWriter, *http.Request, *App, int
 func pathInt64(r *http.Request, key string) (int64, bool) {
 	v, err := strconv.ParseInt(chi.URLParam(r, key), 10, 64)
 	return v, err == nil
+}
+
+// decodeBodyKeys decodes the JSON body into v and also reports which top-level
+// keys the client sent, so a PATCH/PUT can tell "absent" from "zero".
+func decodeBodyKeys(r *http.Request, v any) (map[string]json.RawMessage, error) {
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return nil, err
+	}
+	var keys map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &keys)
+	return keys, nil
 }

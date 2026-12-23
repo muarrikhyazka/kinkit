@@ -71,6 +71,64 @@ class MoneyFormatter {
   }
 }
 
+/// Currencies shown without decimals. Everything else in [currencyMeta]
+/// uses 2 decimals.
+const Set<String> _wholeUnitCurrencies = {'IDR', 'JPY'};
+
+/// True when an entry was typed in a currency other than IDR. NULL or IDR
+/// means the amount is plain IDR and no original amount is shown.
+bool isForeignEntry(String? currency) => currency != null && currency.isNotEmpty && currency != 'IDR';
+
+/// Formats an amount in its own entry currency, with no FX conversion:
+/// symbol + grouped digits in that currency's locale, e.g. "$12.50",
+/// "€12,50", "¥1,200". Two decimals except JPY and IDR. Codes missing
+/// from [currencyMeta] show as "CODE 12.50".
+String formatOriginal(num amount, String code) {
+  final meta = currencyMeta[code];
+  final digits = _wholeUnitCurrencies.contains(code) ? 0 : 2;
+  final sign = amount < 0 ? '-' : '';
+  final locale = intlLocale(meta?.locale ?? 'en-US');
+  String body;
+  try {
+    final f = NumberFormat.decimalPattern(locale)
+      ..minimumFractionDigits = digits
+      ..maximumFractionDigits = digits;
+    body = f.format(amount.abs());
+  } catch (_) {
+    body = amount.abs().toStringAsFixed(digits);
+  }
+  final prefix = meta?.symbol ?? '$code ';
+  return '$sign$prefix$body';
+}
+
+/// Parses an amount typed in a foreign currency, where decimals are allowed:
+/// "12.50", "12,50", "1,250.50", "1.250,50" -> 12.5 / 1250.5. A single
+/// separator followed by three digits is read as a thousands group ("1.250"
+/// -> 1250). A leading currency symbol is ignored. Returns null for invalid
+/// input. The IDR shorthand (k, rb, jt...) is not accepted here.
+double? parseDecimalAmount(String input) {
+  var s = input.trim().replaceAll(RegExp(r'\s+'), '');
+  s = s.replaceFirst(RegExp(r'^[^\d-]+'), '');
+  if (!RegExp(r'^-?\d[\d.,]*$').hasMatch(s)) return null;
+  final lastDot = s.lastIndexOf('.');
+  final lastComma = s.lastIndexOf(',');
+  String normalized;
+  if (lastDot >= 0 && lastComma >= 0) {
+    // Both present: the one that comes last is the decimal separator.
+    final decimal = lastDot > lastComma ? '.' : ',';
+    final group = decimal == '.' ? ',' : '.';
+    normalized = s.replaceAll(group, '').replaceAll(decimal, '.');
+  } else if (lastDot >= 0 || lastComma >= 0) {
+    final sep = lastDot >= 0 ? '.' : ',';
+    final count = s.split(sep).length - 1;
+    final tail = s.length - s.lastIndexOf(sep) - 1;
+    normalized = count == 1 && tail != 3 ? s.replaceAll(sep, '.') : s.replaceAll(sep, '');
+  } else {
+    normalized = s;
+  }
+  return double.tryParse(normalized);
+}
+
 const Map<String, double> _suffix = {
   'k': 1e3, 'rb': 1e3, 'ribu': 1e3,
   'jt': 1e6, 'juta': 1e6, 'm': 1e6, 'mio': 1e6,

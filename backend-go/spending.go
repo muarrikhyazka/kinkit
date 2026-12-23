@@ -13,21 +13,24 @@ import (
 // spending
 
 type spendingRow struct {
-	ID             int64   `json:"id"`
-	AccountID      int64   `json:"account_id"`
-	TxDate         string  `json:"tx_date"`
-	Description    string  `json:"description"`
-	CategoryID     *int64  `json:"category_id"`
-	CategoryName   *string `json:"category_name"`
-	Amount         int64   `json:"amount"`
-	Checked        bool    `json:"checked"`
-	Source         string  `json:"source"`
-	ClientID       *string `json:"client_id"`
-	CreatedAt      string  `json:"created_at"`
-	CategoryMaster *string `json:"category_master"`
-	HasReceipt     bool    `json:"has_receipt"` // --- data ---
-	MemberID       *int64  `json:"member_id"`
-	MemberName     *string `json:"member_name"` // who logged it (household members)
+	ID             int64    `json:"id"`
+	AccountID      int64    `json:"account_id"`
+	TxDate         string   `json:"tx_date"`
+	Description    string   `json:"description"`
+	CategoryID     *int64   `json:"category_id"`
+	CategoryName   *string  `json:"category_name"`
+	Amount         int64    `json:"amount"`
+	Checked        bool     `json:"checked"`
+	Source         string   `json:"source"`
+	ClientID       *string  `json:"client_id"`
+	CreatedAt      string   `json:"created_at"`
+	CategoryMaster *string  `json:"category_master"`
+	HasReceipt     bool     `json:"has_receipt"` // --- data ---
+	MemberID       *int64   `json:"member_id"`
+	MemberName     *string  `json:"member_name"`     // who logged it (household members)
+	Currency       *string  `json:"currency"`        // NULL = IDR; else the typed currency code
+	OriginalAmount *float64 `json:"original_amount"` // typed amount in Currency
+	FxRate         *float64 `json:"fx_rate"`         // units of Currency per 1 IDR used
 }
 
 func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
@@ -97,7 +100,8 @@ func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
 	}
 
 	q := "SELECT sp.id, sp.account_id, sp.tx_date::text, sp.description, sp.category_id, sp.category_name, " +
-		"sp.amount, sp.checked, sp.source, sp.client_id, sp.created_at::text, c.name, sp.receipt_path IS NOT NULL, sp.member_id, m.display_name " + base +
+		"sp.amount, sp.checked, sp.source, sp.client_id, sp.created_at::text, c.name, sp.receipt_path IS NOT NULL, sp.member_id, m.display_name, " +
+		"sp.currency, sp.original_amount::float8, sp.fx_rate::float8 " + base +
 		fmt.Sprintf(" ORDER BY %s %s, sp.id DESC LIMIT $%d OFFSET $%d", sortCol, orderDir, len(args)+1, len(args)+2)
 	listArgs := append(append([]any{}, args...), perPage, (page-1)*perPage)
 	rows, err := app.DB.Query(ctx, q, listArgs...)
@@ -109,7 +113,8 @@ func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s spendingRow
 		if err := rows.Scan(&s.ID, &s.AccountID, &s.TxDate, &s.Description, &s.CategoryID, &s.CategoryName,
-			&s.Amount, &s.Checked, &s.Source, &s.ClientID, &s.CreatedAt, &s.CategoryMaster, &s.HasReceipt, &s.MemberID, &s.MemberName); err != nil {
+			&s.Amount, &s.Checked, &s.Source, &s.ClientID, &s.CreatedAt, &s.CategoryMaster, &s.HasReceipt, &s.MemberID, &s.MemberName,
+			&s.Currency, &s.OriginalAmount, &s.FxRate); err != nil {
 			rows.Close()
 			dbError(w, err)
 			return
@@ -129,13 +134,19 @@ func (app *App) handleAddSpending(w http.ResponseWriter, r *http.Request) {
 		TxDate      string  `json:"tx_date"`
 		Description string  `json:"description"`
 		Category    string  `json:"category"`
-		Amount      int64   `json:"amount"`
+		Amount      float64 `json:"amount"`
+		Currency    string  `json:"currency"`
 		Source      string  `json:"source"`
 		ClientID    *string `json:"client_id"`
 	}
 	_ = decodeJSON(r, &d)
 	if d.Source == "" {
 		d.Source = "web"
+	}
+	idr, curCode, origAmount, fxRate, err := resolveEntryMoney(d.Amount, d.Currency)
+	if err != nil {
+		writeMoneyError(w, err)
+		return
 	}
 	ctx := context.Background()
 
@@ -160,10 +171,10 @@ func (app *App) handleAddSpending(w http.ResponseWriter, r *http.Request) {
 		categoryName = &d.Category
 	}
 	var newID int64
-	err := app.DB.QueryRow(ctx,
-		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, member_id) "+
-			"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
-		aid, d.TxDate, d.Description, catID, categoryName, d.Amount, d.Source, d.ClientID, currentMemberIDPtr(r)).Scan(&newID) // family: member_id = who logged it
+	err = app.DB.QueryRow(ctx,
+		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, member_id, currency, original_amount, fx_rate) "+
+			"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
+		aid, d.TxDate, d.Description, catID, categoryName, idr, d.Source, d.ClientID, currentMemberIDPtr(r), curCode, origAmount, fxRate).Scan(&newID) // family: member_id = who logged it
 	if err != nil {
 		dbError(w, err)
 		return
@@ -203,24 +214,65 @@ func (app *App) handleUpdateSpending(w http.ResponseWriter, r *http.Request) {
 	}
 	var d map[string]any
 	_ = decodeJSON(r, &d)
+	ctx := context.Background()
 
 	fields := []string{}
 	args := []any{}
-	for _, k := range []string{"tx_date", "description", "amount", "checked"} {
+	for _, k := range []string{"tx_date", "description", "checked"} {
 		v, present := d[k]
 		if !present {
 			continue
 		}
-		if k == "amount" {
-			if n, ok := asInt64(v); ok {
-				v = n
-			}
-		}
 		args = append(args, v)
 		fields = append(fields, fmt.Sprintf("%s=$%d", k, len(args)))
 	}
+	// amount / currency: when either is sent, the whole money triple is
+	// recomputed. An amount without a currency makes the entry IDR again.
+	_, amountSent := d["amount"]
+	_, currencySent := d["currency"]
+	if amountSent || currencySent {
+		curIn, _ := d["currency"].(string)
+		base := 0.0
+		if amountSent {
+			n, ok := d["amount"].(float64)
+			if !ok {
+				jsonError(w, http.StatusBadRequest, "amount must be a number")
+				return
+			}
+			base = n
+		} else {
+			var storedIDR int64
+			var storedCur *string
+			var storedOrig *float64
+			if err := app.DB.QueryRow(ctx, "SELECT amount, currency, original_amount::float8 FROM spending WHERE id=$1 AND account_id=$2", sid, aid).
+				Scan(&storedIDR, &storedCur, &storedOrig); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					jsonError(w, http.StatusNotFound, "not found")
+					return
+				}
+				dbError(w, err)
+				return
+			}
+			// keep the typed amount when only the currency changes
+			base = float64(storedIDR)
+			if storedOrig != nil {
+				base = *storedOrig
+			}
+		}
+		idr, curCode, origAmount, fxRate, err := resolveEntryMoney(base, curIn)
+		if err != nil {
+			writeMoneyError(w, err)
+			return
+		}
+		for _, f := range []struct {
+			col string
+			val any
+		}{{"amount", idr}, {"currency", curCode}, {"original_amount", origAmount}, {"fx_rate", fxRate}} {
+			args = append(args, f.val)
+			fields = append(fields, fmt.Sprintf("%s=$%d", f.col, len(args)))
+		}
+	}
 	if catName, ok := d["category"].(string); ok && catName != "" {
-		ctx := context.Background()
 		var catID *int64
 		var id int64
 		if err := app.DB.QueryRow(ctx, "SELECT id FROM categories WHERE name=$1 AND account_id=$2", catName, aid).Scan(&id); err == nil {
@@ -237,7 +289,7 @@ func (app *App) handleUpdateSpending(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args, sid, aid)
 	query := fmt.Sprintf("UPDATE spending SET %s WHERE id=$%d AND account_id=$%d", strings.Join(fields, ","), len(args)-1, len(args))
-	if _, err := app.DB.Exec(context.Background(), query, args...); err != nil {
+	if _, err := app.DB.Exec(ctx, query, args...); err != nil {
 		dbError(w, err)
 		return
 	}
