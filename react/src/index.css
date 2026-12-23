@@ -701,7 +701,10 @@ button.chip:hover:not(:disabled) { filter: none; border-color: var(--primary); }
 /* per-entry currency: a compact code select beside the amount, and the original amount under a converted one */
 .amount-field { display: flex; align-items: center; gap: .4rem; width: 100%; min-width: 0; }
 .amount-field > .money-input, .amount-field > input { flex: 1 1 auto; min-width: 0; width: 100%; }
-.currency-select { flex: 0 0 auto; width: auto; }
+/* two classes so it beats `.quick-add-row select` and `.money-form select` (width: 100%) */
+.amount-field .currency-select { flex: 0 0 5rem; width: 5rem; min-width: 0; }
+/* in a wrapping inline form the field sits beside its neighbours and wraps as a whole */
+.inline-form > .amount-field { width: auto; flex: 1 1 15rem; }
 .amount-original { display: block; font-size: var(--fs-xs); margin-top: .1rem; }
 .quick-add-row .money-input, .budget-cell .money-input, .responsive-table .money-input { width: 100%; }
 .money-input input { width: 100%; }
