@@ -25,6 +25,7 @@ Indonesian command names as aliases (see ALIASES).
 """
 import asyncio
 import json
+import logging
 import os
 import re
 import secrets
@@ -211,10 +212,54 @@ async def abot_api(*args, **kwargs):
     return await asyncio.to_thread(bot_api, *args, **kwargs)
 
 
+# logging
+
+# Telegram puts the bot token in every request URL and library error messages repeat it.
+_SECRET_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}|xox[abprs]-[A-Za-z0-9-]+|xapp-[A-Za-z0-9-]+")
+
+
+def redact(text):
+    return _SECRET_RE.sub("[redacted]", text)
+
+
+class RedactingFormatter(logging.Formatter):
+    def format(self, record):
+        return redact(super().format(record))
+
+
+def setup_logging():
+    handler = logging.StreamHandler()
+    handler.setFormatter(RedactingFormatter("%(asctime)s [%(levelname)s] %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
 # spending parsing
 
-def parse_amount(raw, unit):
-    """'50.000' -> 50000, '1,5' + 'jt' -> 1500000 (dot = thousands, comma = decimal)."""
+def _foreign_number(raw):
+    """'12.50', '12,50' -> 12.5; '1,000', '1.000' -> 1000; '1.234,56', '1,234.56' -> 1234.56."""
+    if "." in raw and "," in raw:
+        thousands = "," if raw.rfind(".") > raw.rfind(",") else "."
+        raw = raw.replace(thousands, "")
+    elif re.fullmatch(r"\d{1,3}([.,]\d{3})+", raw):
+        raw = re.sub(r"[.,]", "", raw)
+    return raw.replace(",", ".")
+
+
+def parse_amount(raw, unit, currency="IDR"):
+    """IDR: '50.000' or '50,000' -> 50000, '1,5' + 'jt' -> 1500000 (dot = thousands, comma = decimal).
+    Other currencies keep up to two decimals."""
+    if currency != "IDR":
+        try:
+            value = float(_foreign_number(raw))
+        except ValueError:
+            return None
+        value = round(value * MULTIPLIER.get((unit or "").lower(), 1), 2)
+        if value <= 0:
+            return None
+        return int(value) if value == int(value) else value
+    if not unit and re.fullmatch(r"\d{1,3}(,\d{3})+", raw):
+        raw = raw.replace(",", "")
     try:
         value = float(raw.replace(".", "").replace(",", "."))
     except ValueError:
@@ -240,23 +285,28 @@ def match_category(description, keywords):
     return None
 
 
-def parse_spending(text, keywords):
+def parse_spending(text, keywords, currency="IDR"):
     """One line -> (amount, description, category or None), or None.
-    'makan siang 50rb' / 'bensin rp20.000' / '50k lunch' / '25000 parking'."""
+    'makan siang 50rb' / 'bensin rp20.000' / '50k lunch' / '25000 parking'.
+    The amount is in the household currency ('lunch $12.50')."""
     text = " ".join((text or "").split())
     if not text or text.startswith(("/", "!")):
         return None
+    if currency != "IDR":
+        # the household's own symbol marks a number as money, like "rp" does
+        symbol = CURRENCY_SYMBOLS.get(currency, currency)
+        text = re.sub(r"(?<![A-Za-z])" + re.escape(symbol) + r"\s*(?=\d)", "rp ", text, flags=re.IGNORECASE)
     m = TRAILING_RE.match(text)
     if m:
         desc, raw, unit = m.groups()
-        amount = parse_amount(raw, unit)
+        amount = parse_amount(raw, unit, currency)
     else:
         m = LEADING_RE.match(text)
         if not m:
             return None
         rp, raw, unit, desc = m.groups()
-        amount = parse_amount(raw, unit)
-        if amount is not None and not unit and not rp and amount < MIN_BARE_LEADING:
+        amount = parse_amount(raw, unit, currency)
+        if isinstance(amount, int) and not unit and not rp and amount < MIN_BARE_LEADING:
             return None
     desc = desc.strip(" -:,")
     if amount is None or not desc or not re.search(r"[A-Za-z]", desc):
@@ -264,11 +314,11 @@ def parse_spending(text, keywords):
     return amount, desc, match_category(desc, keywords)
 
 
-def parse_spending_lines(text, keywords):
+def parse_spending_lines(text, keywords, currency="IDR"):
     """Every spending line of a (possibly multi-line) message."""
     out = []
     for line in (text or "").splitlines():
-        p = parse_spending(line, keywords)
+        p = parse_spending(line, keywords, currency)
         if p:
             out.append(p)
     return out
@@ -287,8 +337,28 @@ def local_today(cfg):
     return datetime.now(tz).strftime("%Y-%m-%d")
 
 
+CURRENCY_SYMBOLS = {"IDR": "Rp", "USD": "$", "EUR": "\u20ac", "GBP": "\u00a3", "SGD": "S$",
+                    "MYR": "RM", "JPY": "\u00a5", "AUD": "A$", "INR": "\u20b9"}
+
+
 def format_rp(amount):
     return f"Rp{int(amount):,}".replace(",", ".")
+
+
+def format_local(value, currency):
+    """A figure already in the household currency."""
+    if currency == "IDR":
+        return format_rp(value)
+    digits = 0 if currency == "JPY" else 2
+    return f"{CURRENCY_SYMBOLS.get(currency, currency + ' ')}{float(value):,.{digits}f}"
+
+
+def format_idr(idr, cfg):
+    """An IDR figure from the API, shown in the household currency (rate from /api/bot/config)."""
+    currency, rate = cfg.get("currency") or "IDR", cfg.get("fx_rate")
+    if currency == "IDR" or not rate:
+        return format_rp(idr)
+    return format_local(idr * rate, currency)
 
 
 # ephemeral chat state
@@ -305,11 +375,11 @@ def _gc_pending():
         PENDING.pop(k, None)
 
 
-def new_pending(bot_token, user, desc, amount, date, source):
+def new_pending(bot_token, user, desc, amount, date, source, currency="IDR"):
     _gc_pending()
     token = secrets.token_hex(4)
     PENDING[token] = {"bot_token": bot_token, "user": user, "desc": desc, "amount": amount,
-                      "date": date, "source": source, "at": time.time()}
+                      "date": date, "source": source, "currency": currency, "at": time.time()}
     return token
 
 
@@ -334,7 +404,8 @@ async def log_spending(bot_token, user, text, source):
     has no spending line. Known categories are saved right away; unknown ones
     get a category picker (saved when a button is pressed)."""
     cfg = await abot_api(bot_token, "GET", "/api/bot/config", user=user)
-    parsed = parse_spending_lines(text, cfg.get("category_keywords", {}))
+    currency = cfg.get("currency") or "IDR"
+    parsed = parse_spending_lines(text, cfg.get("category_keywords", {}), currency)
     if not parsed:
         return None
     date = DATE_OVERRIDE.get(bot_token) or local_today(cfg)
@@ -343,26 +414,27 @@ async def log_spending(bot_token, user, text, source):
     replies, logged = [], []
     for amount, desc, category in parsed:
         if category is None and cfg.get("category_list"):
-            token = new_pending(bot_token, user, desc, amount, date, source)
-            replies.append((f"\"{desc}\" {format_rp(amount)}. Which category?", category_buttons(token, categories, source)))
+            token = new_pending(bot_token, user, desc, amount, date, source, currency)
+            replies.append((f"\"{desc}\" {format_local(amount, currency)}. Which category?", category_buttons(token, categories, source)))
             continue
         res = await abot_api(bot_token, "POST", "/api/bot/spending", {
             "tx_date": date, "description": desc, "category": category, "amount": amount, "source": source,
         }, user=user)
-        logged.append(f"{desc}, {format_rp(amount)} ({res.get('category') or category or 'Other'})")
+        logged.append(f"{desc}, {format_local(amount, currency)} ({res.get('category') or category or 'Other'})")
     if logged:
         head = f"Logged{on}: " if len(logged) == 1 else f"Logged {len(logged)} expenses{on}:\n- "
         replies.insert(0, (head + "\n- ".join(logged), []))
     return replies
 
 
-async def recent_spending(bot_token, user, n=5):
+async def recent_spending(bot_token, user, n=5, cfg=None):
+    cfg = cfg or await abot_api(bot_token, "GET", "/api/bot/config", user=user)
     rows = await abot_api(bot_token, "GET", "/api/bot/spending/recent", params={"n": n}, user=user)
     if not rows:
         return "No entries yet."
     lines = [f"Last {len(rows)} expenses"]
     for i, r in enumerate(rows, 1):
-        lines.append(f"{i}. {r['tx_date']}: {r['description']}, {format_rp(r['amount'])} ({r.get('category_name') or 'Other'})")
+        lines.append(f"{i}. {r['tx_date']}: {r['description']}, {format_idr(r['amount'], cfg)} ({r.get('category_name') or 'Other'})")
     return "\n".join(lines)
 
 
@@ -392,8 +464,8 @@ def split_date_suffix(args):
     return args.strip(), None
 
 
-def _row_line(i, r):
-    return f"{i}. {r['description']}, {r.get('category_name') or 'Other'} | {format_rp(r['amount'])} | {r['tx_date']}"
+def _row_line(i, r, cfg):
+    return f"{i}. {r['description']}, {r.get('category_name') or 'Other'} | {format_idr(r['amount'], cfg)} | {r['tx_date']}"
 
 
 async def _find_rows(bot_token, user, query):
@@ -409,14 +481,14 @@ async def fix_category(bot_token, user, args):
     categories = cfg.get("category_list") or []
     cat_names = ", ".join(c["name"] for c in categories)
     if not args:
-        text = await recent_spending(bot_token, user, 5)
+        text = await recent_spending(bot_token, user, 5, cfg)
         return f"{text}\n\nFix: /fix <words or number> <category>\nCategories: {cat_names}", []
     query, cat = split_category_suffix(args, categories)
     rows = await _find_rows(bot_token, user, query)
     if not rows:
         return f"No expense matches \"{query}\". /fix shows the last 5.", []
     if cat is None:
-        lines = [f"Matches for \"{query}\""] + [_row_line(i, r) for i, r in enumerate(rows[:10], 1)]
+        lines = [f"Matches for \"{query}\""] + [_row_line(i, r, cfg) for i, r in enumerate(rows[:10], 1)]
         lines.append(f"\nFix: /fix {query} <category>\nCategories: {cat_names}")
         return "\n".join(lines), []
     buttons = []
@@ -435,7 +507,8 @@ async def fix_date(bot_token, user, args):
     if not rows:
         return f"No expense matches \"{query}\". /fixdate shows the last 5.", []
     if new_date is None:
-        lines = [f"Matches for \"{query}\""] + [_row_line(i, r) for i, r in enumerate(rows[:10], 1)]
+        cfg = await abot_api(bot_token, "GET", "/api/bot/config", user=user)
+        lines = [f"Matches for \"{query}\""] + [_row_line(i, r, cfg) for i, r in enumerate(rows[:10], 1)]
         lines.append(f"\nFix: /fixdate {query} YYYY-MM-DD")
         return "\n".join(lines), []
     compact = new_date.replace("-", "")
@@ -651,6 +724,26 @@ async def run_command(bot_token, user, cmd, args):
     return f"Unknown command /{cmd}. Try /help", []
 
 
+# A chat bot with no chat ID can be messaged by anyone who finds it.
+UNLINKED_COMMANDS = ("help", "about", "link")
+
+
+def unlinked_notice(here):
+    return ("This bot isn't tied to a chat yet, so it only answers /help, /link and /about. "
+            f"In Kinkit, open Integrations and set the chat ID to {here}.")
+
+
+async def run_in_chat(bot_token, user, cmd, args, chat_id, here):
+    """run_command, limited to UNLINKED_COMMANDS while no chat ID is set."""
+    if chat_id:
+        return await run_command(bot_token, user, cmd, args)
+    name = canonical(cmd)
+    if name not in UNLINKED_COMMANDS:
+        return unlinked_notice(here), []
+    text, buttons = await run_command(bot_token, user, name, args)
+    return (f"{unlinked_notice(here)}\n\n{text}" if name == "help" else text), buttons
+
+
 async def chores_today(bot_token, user):
     res = await abot_api(bot_token, "GET", "/api/bot/chores/today", user=user)
     items = res.get("items") or []
@@ -689,7 +782,7 @@ async def _pick_category(bot_token, user, token, cat_id):
         learned = lr.get("learned") or []
     except (BackendError, URLError, OSError):
         pass  # the expense is saved; learning is a bonus
-    msg = f"Logged: {p['desc']}, {format_rp(p['amount'])} ({category}) on {p['date']}"
+    msg = f"Logged: {p['desc']}, {format_local(p['amount'], p['currency'])} ({category}) on {p['date']}"
     if learned:
         msg += f"\nRemembered: {', '.join(learned)} -> {category}"
     return True, msg

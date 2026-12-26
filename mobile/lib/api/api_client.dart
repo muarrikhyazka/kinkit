@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 
 import '../config.dart';
+import '../util/dates.dart';
 import 'models.dart';
 
 /// Error from the kinkit API. [status] is null for network failures.
@@ -10,7 +11,10 @@ class ApiException implements Exception {
   final int? status;
   final String message;
 
-  const ApiException(this.message, {this.status});
+  /// The login needs (or rejected) a two-step code.
+  final bool twoFactorRequired;
+
+  const ApiException(this.message, {this.status, this.twoFactorRequired = false});
 
   bool get isUnauthorized => status == 401;
   bool get isNotFound => status == 404;
@@ -83,10 +87,11 @@ class KinkitApi {
     }
     // Login, signup and change-password answer 401 for a wrong password, not
     // for an expired session, so they must not log the user out.
-    if (status == 401 && path != '/login' && path != '/signup' && path != '/me/password') {
+    const credentialPaths = {'/login', '/signup', '/me/password', '/auth/google'};
+    if (status == 401 && !credentialPaths.contains(path)) {
       onUnauthorized?.call();
     }
-    throw ApiException(msg, status: status);
+    throw ApiException(msg, status: status, twoFactorRequired: data is Map && data['two_factor_required'] == true);
   }
 
   String _networkMessage(DioException e) {
@@ -107,7 +112,7 @@ class KinkitApi {
   Future<dynamic> _get(String path, [Map<String, dynamic>? query]) => _send('GET', path, query: query);
   Future<dynamic> _post(String path, [Object? body]) => _send('POST', path, body: body ?? const <String, dynamic>{});
   Future<dynamic> _patch(String path, Object body) => _send('PATCH', path, body: body);
-  Future<dynamic> _delete(String path) => _send('DELETE', path);
+  Future<dynamic> _delete(String path, [Object? body]) => _send('DELETE', path, body: body);
 
   // auth
 
@@ -119,8 +124,64 @@ class KinkitApi {
   Future<Me> me() async => Me.fromJson(asJson(await _get('/me')));
 
   /// The backend accepts the member email as `username`.
-  Future<void> login(String username, String password) =>
-      _post('/login', {'username': username.trim(), 'password': password});
+  /// [code] is the two-step code or a recovery code, when the account needs one.
+  Future<void> login(String username, String password, {String? code}) =>
+      _post('/login', {'username': username.trim(), 'password': password, if (code != null && code.isNotEmpty) 'code': code});
+
+  /// The Google web client ID when the server offers Google sign-in, else null.
+  Future<String?> googleClientId() async => asStringOrNull(asJson(await _get('/auth/config'))['google_client_id']);
+
+  Future<void> googleLogin(String credential, {String? code}) =>
+      _post('/auth/google', {'credential': credential, if (code != null && code.isNotEmpty) 'code': code});
+
+  // account security. [auth] is {'password': ...} or {'credential': ...}.
+
+  Future<({String secret, String otpauthUrl})> twoFactorSetup(Map<String, String> auth) async {
+    final d = asJson(await _post('/me/2fa/setup', auth));
+    return (secret: asString(d['secret']), otpauthUrl: asString(d['otpauth_url']));
+  }
+
+  /// Returns the recovery codes, which the server shows only once.
+  Future<List<String>> twoFactorEnable(String code) async {
+    final codes = asJson(await _post('/me/2fa/enable', {'code': code}))['recovery_codes'];
+    return codes is List ? codes.map((e) => e.toString()).toList() : const [];
+  }
+
+  Future<void> twoFactorDisable(Map<String, String> auth, String code) =>
+      _post('/me/2fa/disable', {...auth, 'code': code});
+
+  Future<void> signOutEverywhere() => _post('/me/sign-out-everywhere');
+
+  Future<void> transferAdmin(int memberId, Map<String, String> auth) =>
+      _post('/family/transfer-admin', {'member_id': memberId, ...auth});
+
+  /// Deletes the household (family admin) or only this login. Returns "household" or "member".
+  Future<String> deleteAccount(Map<String, String> auth) async {
+    final d = await _delete('/me', auth);
+    await cookieJar.deleteAll();
+    return asString(asJson(d)['deleted']);
+  }
+
+  // bills and debts
+
+  Future<List<Bill>> bills() async => asList(await _get('/bills'), Bill.fromJson);
+
+  Future<void> createBill(Map<String, dynamic> body) => _post('/bills', body);
+
+  Future<void> updateBill(int id, Map<String, dynamic> body) => _patch('/bills/$id', body);
+
+  Future<void> deleteBill(int id) => _delete('/bills/$id');
+
+  Future<List<BillPayment>> billPayments(int id) async => asList(await _get('/bills/$id/payments'), BillPayment.fromJson);
+
+  /// Without [amount] the rest of the bill is paid.
+  Future<void> payBill(int id, {num? amount, String? currency}) => _post('/bills/$id/payments', {
+        if (amount != null) 'amount': amount,
+        if (currency != null) 'currency': currency,
+        'paid_on': todayIso(),
+      });
+
+  Future<void> undoBillPayment(int id, int paymentId) => _delete('/bills/$id/payments/$paymentId');
 
   Future<void> signup(String email, String password, String displayName) =>
       _post('/signup', {'email': email.trim(), 'password': password, 'display_name': displayName.trim()});
@@ -234,28 +295,32 @@ class KinkitApi {
   Future<BudgetActuals> budgetActuals(int year) async =>
       BudgetActuals.fromJson(asJson(await _get('/budgeting/$year/actuals')));
 
-  Future<void> setBudgetIncome({required int year, required int month, required int sourceId, required int amount}) =>
-      _post('/budgeting/income', {'year': year, 'month': month, 'source_id': sourceId, 'amount': amount});
+  // [currency] (on every money write below): the currency [amount] was typed in; null means IDR.
+  Future<void> setBudgetIncome({required int year, required int month, required int sourceId, required num amount, String? currency}) =>
+      _post('/budgeting/income',
+          {'year': year, 'month': month, 'source_id': sourceId, 'amount': amount, if (currency != null) 'currency': currency});
 
-  Future<void> setBudgetExpense({required int year, required int month, required int categoryId, required int amount}) =>
-      _post('/budgeting/expense', {'year': year, 'month': month, 'category_id': categoryId, 'amount': amount});
+  Future<void> setBudgetExpense({required int year, required int month, required int categoryId, required num amount, String? currency}) =>
+      _post('/budgeting/expense',
+          {'year': year, 'month': month, 'category_id': categoryId, 'amount': amount, if (currency != null) 'currency': currency});
 
   // goals
 
   Future<List<Goal>> goals() async => asList(await _get('/goals'), Goal.fromJson);
 
-  Future<void> addGoal({required String name, required int targetAmount, String? targetDate, String emoji = ''}) =>
+  Future<void> addGoal({required String name, required num targetAmount, String? targetDate, String emoji = '', String? currency}) =>
       _post('/goals', {
         'name': name,
         'target_amount': targetAmount,
         'target_date': (targetDate == null || targetDate.isEmpty) ? null : targetDate,
         'saved_amount': 0,
         'emoji': emoji,
+        if (currency != null) 'currency': currency,
       });
 
   /// Positive adds, negative withdraws (never below zero server-side).
-  Future<int> contributeGoal(int id, int amount) async {
-    final d = await _post('/goals/$id/contribute', {'amount': amount});
+  Future<int> contributeGoal(int id, num amount, {String? currency}) async {
+    final d = await _post('/goals/$id/contribute', {'amount': amount, if (currency != null) 'currency': currency});
     return asInt(asJson(d)['saved_amount']);
   }
 
@@ -355,10 +420,11 @@ class KinkitApi {
 
   /// POST /api/lists/{id}/finish: logs the trip as one spending entry and
   /// removes the ticked items. [category] empty = server default.
-  Future<int> finishShopping(int listId, {required int totalAmount, String category = '', String description = ''}) async {
+  Future<int> finishShopping(int listId, {required num totalAmount, String category = '', String description = '', String? currency}) async {
     final d = await _post('/lists/$listId/finish', {
       'client_id': 'm-finish-$listId-${DateTime.now().microsecondsSinceEpoch}',
       'total_amount': totalAmount,
+      if (currency != null) 'currency': currency,
       if (category.isNotEmpty) 'category': category,
       if (description.isNotEmpty) 'description': description,
     });

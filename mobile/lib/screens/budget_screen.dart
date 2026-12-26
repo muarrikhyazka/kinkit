@@ -82,23 +82,27 @@ class _BudgetBody extends ConsumerWidget {
   });
 
   Future<void> _edit(BuildContext context, WidgetRef ref,
-      {required String title, required int current, required Future<void> Function(int amount) save}) async {
-    final ctrl = TextEditingController(text: current > 0 ? current.toString() : '');
+      {required String title, required int current, required Future<void> Function(num amount, String? currency) save}) async {
+    final money = ref.read(moneyProvider);
+    final initial = current > 0 ? money.inputText(current) : '';
+    final ctrl = TextEditingController(text: initial);
     final formKey = GlobalKey<FormState>();
-    final result = await showDialog<int>(
+    final result = await showDialog<num>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Form(
           key: formKey,
-          child: AmountField(controller: ctrl, autofocus: true, label: 'Planned amount (Rp)'),
+          child: AmountField(controller: ctrl, autofocus: true, label: 'Planned amount', currency: money.inputCurrency),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           TextButton(onPressed: () => Navigator.pop(ctx, 0), child: const Text('Clear')),
           FilledButton(
             onPressed: () {
-              if (formKey.currentState?.validate() ?? false) Navigator.pop(ctx, parseAmount(ctrl.text));
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              // Unchanged: don't re-send a converted, rounded value.
+              Navigator.pop(ctx, ctrl.text == initial ? null : money.parseInput(ctrl.text));
             },
             child: const Text('Save'),
           ),
@@ -109,7 +113,7 @@ class _BudgetBody extends ConsumerWidget {
     // listener during the closing animation. It holds no native resources.
     if (result == null) return;
     try {
-      await save(result);
+      await save(result, money.sendCurrency);
       ref.invalidate(budgetingProvider(year));
       ref.invalidate(reportProvider);
       if (context.mounted) showSnack(context, 'Budget saved');
@@ -167,7 +171,7 @@ class _BudgetBody extends ConsumerWidget {
                     ? () => _edit(context, ref,
                         title: '${s.name} income',
                         current: budget.plannedIncome(s.id, month),
-                        save: (a) => api.setBudgetIncome(year: year, month: month, sourceId: s.id, amount: a))
+                        save: (a, c) => api.setBudgetIncome(year: year, month: month, sourceId: s.id, amount: a, currency: c))
                     : null,
               ),
           ],
@@ -196,7 +200,7 @@ class _BudgetBody extends ConsumerWidget {
                     ? () => _edit(context, ref,
                         title: c.name,
                         current: budget.plannedExpense(c.id, month),
-                        save: (a) => api.setBudgetExpense(year: year, month: month, categoryId: c.id, amount: a))
+                        save: (a, cur) => api.setBudgetExpense(year: year, month: month, categoryId: c.id, amount: a, currency: cur))
                     : null,
               ),
           ],

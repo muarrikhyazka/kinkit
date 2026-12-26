@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, formatRupiah } from '../api'
+import { api, formatRupiah, fromIDR, moneyCurrency } from '../api'
 import { useApi, useSetup } from '../useApi'
 import { useToast, useHiddenIds } from '../Toast.jsx'
 import MoneyInput from '../MoneyInput.jsx'
@@ -20,7 +20,7 @@ function AssetTable({ items, emptyLabel, onEditValue, onDelete }) {
             <tr key={a.id}>
               <td data-label="Description">{a.description}</td>
               <td data-label="Account">{a.account_name || '-'}</td>
-              <td data-label="Value"><MoneyInput value={a.value} aria-label={`Value of ${a.description}`} onBlur={v => { if ((Number(v) || 0) !== a.value) onEditValue(a.id, v) }} /></td>
+              <td data-label="Value"><MoneyInput value={fromIDR(a.value)} aria-label={`Value of ${a.description}`} onBlur={v => { if ((Number(v) || 0) !== fromIDR(a.value)) onEditValue(a.id, v) }} /></td>
               <td className="row-actions">
                 <button className="icon-btn danger round" onClick={() => onDelete(a)} aria-label={`Delete asset "${a.description}"`} title="Delete">
                   <IconClose width={14} height={14} />
@@ -60,7 +60,7 @@ export default function Assets() {
     e.preventDefault()
     if (!form.description || form.value === '') return
     try {
-      await api.addAsset({ ...form, value: Number(form.value), account_id: form.account_id || null })
+      await api.addAsset({ ...form, value: Number(form.value), account_id: form.account_id || null, ...moneyCurrency() })
       setForm(emptyForm)
       toast.success(`Added "${form.description}"`)
       res.reload()
@@ -69,7 +69,7 @@ export default function Assets() {
 
   async function handleEditValue(id, value) {
     try {
-      await api.updateAsset(id, { value: Number(value) || 0 })
+      await api.updateAsset(id, { value: Number(value) || 0, ...moneyCurrency() })
       toast.success('Value updated')
       res.reload()
     } catch (err) { toast.error(err.message) }
@@ -88,7 +88,7 @@ export default function Assets() {
   async function handleSaveTarget() {
     if (!targetInput) return
     try {
-      await api.setAssetTarget({ target_value: Number(targetInput) })
+      await api.setAssetTarget({ target_value: Number(targetInput), ...moneyCurrency() })
       setEditingTarget(false)
       setTargetInput('')
       toast.success('Target saved')
@@ -134,7 +134,7 @@ export default function Assets() {
               </div>
               <span className="progress-label">{targetPct}%</span>
               <div>
-                <button className="icon-btn" onClick={() => { setEditingTarget(true); setTargetInput(target?.target_value || '') }}>
+                <button className="icon-btn" onClick={() => { setEditingTarget(true); setTargetInput(target?.target_value ? fromIDR(target.target_value) : '') }}>
                   <IconEdit width={14} height={14} aria-hidden="true" /> edit target
                 </button>
               </div>

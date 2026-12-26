@@ -7,9 +7,9 @@ import { useToast } from '../Toast.jsx'
 import { SkeletonCard, SkeletonStats } from '../Skeleton.jsx'
 import { formatDue } from './Reminders.jsx'
 import Mascot from '../Mascot.jsx'
-import { IconBell, IconBroom, IconCart, IconBudget, IconCalendar, IconCheck, IconClock } from '../icons.jsx'
+import { IconBell, IconBroom, IconCart, IconBudget, IconBills, IconCalendar, IconCheck, IconClock } from '../icons.jsx'
 
-const SECTION_ICONS = { reminders: IconBell, chores: IconBroom, lists: IconCart, budget: IconBudget, coming_up: IconCalendar }
+const SECTION_ICONS = { reminders: IconBell, chores: IconBroom, lists: IconCart, budget: IconBudget, bills: IconBills, coming_up: IconCalendar }
 const SectionIcon = ({ id }) => { const Icon = SECTION_ICONS[id] || IconCalendar; return <Icon width={18} height={18} aria-hidden="true" /> }
 const DISMISS_TZ_KEY = 'kinkit_tz_prompt_dismissed'
 

@@ -5,7 +5,6 @@ import '../api/models.dart';
 import '../state/data_providers.dart';
 import '../state/providers.dart';
 import '../theme.dart';
-import '../util/money.dart';
 import '../widgets/amount_field.dart';
 import '../widgets/async_view.dart';
 
@@ -37,22 +36,24 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
     ref.invalidate(todayProvider);
   }
 
-  Future<void> _call(Future<void> Function() fn) async {
+  Future<bool> _call(Future<void> Function() fn) async {
     try {
       await fn();
       _refresh();
+      return true;
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
+      return false;
     }
   }
 
   Future<void> _addItems() async {
     final text = _add.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _adding) return;
     setState(() => _adding = true);
-    await _call(() => ref.read(apiProvider).addListItems(widget.listId, text));
+    final ok = await _call(() => ref.read(apiProvider).addListItems(widget.listId, text));
     if (mounted) {
-      _add.clear();
+      if (ok) _add.clear();
       setState(() => _adding = false);
     }
   }
@@ -61,7 +62,8 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
   Future<void> _finish(int checkedCount) async {
     final ctrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
-    final amount = await showDialog<int>(
+    final money = ref.read(moneyProvider);
+    final amount = await showDialog<num>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Finish shopping'),
@@ -73,7 +75,7 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
             children: [
               Text('Logs $checkedCount ticked item(s) as one spending entry and removes them from the list.'),
               const SizedBox(height: 12),
-              AmountField(controller: ctrl, autofocus: true, label: 'Total paid (Rp)'),
+              AmountField(controller: ctrl, autofocus: true, label: 'Total paid', currency: money.inputCurrency),
             ],
           ),
         ),
@@ -81,7 +83,7 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(
             onPressed: () {
-              if (formKey.currentState?.validate() ?? false) Navigator.pop(ctx, parseAmount(ctrl.text));
+              if (formKey.currentState?.validate() ?? false) Navigator.pop(ctx, money.parseInput(ctrl.text));
             },
             child: const Text('Log spending'),
           ),
@@ -90,10 +92,10 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
     );
     if (amount == null || amount <= 0) return;
     try {
-      await ref.read(apiProvider).finishShopping(widget.listId, totalAmount: amount);
+      await ref.read(apiProvider).finishShopping(widget.listId, totalAmount: amount, currency: money.sendCurrency);
       _refresh();
       invalidateSpending(ref);
-      if (mounted) showSnack(context, 'Logged ${MoneyFormatter.idr(amount)} as spending');
+      if (mounted) showSnack(context, 'Logged ${money.formatTyped(amount)} as spending');
     } catch (e) {
       if (mounted) showSnack(context, '$e', error: true);
     }
@@ -142,7 +144,7 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                   prefixIcon: const Icon(Icons.add),
                   suffixIcon: _adding
                       ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2))
-                      : IconButton(icon: const Icon(Icons.send), onPressed: _addItems),
+                      : IconButton(tooltip: 'Add', icon: const Icon(Icons.send), onPressed: _addItems),
                 ),
               ),
             ),
@@ -179,7 +181,7 @@ class _ListDetailScreenState extends ConsumerState<ListDetailScreen> {
                       subtitle: (i.note.isNotEmpty || i.estPrice != null || i.checkedByName != null)
                           ? Text([
                               if (i.note.isNotEmpty) i.note,
-                              if (i.estPrice != null) '~${MoneyFormatter.idr(i.estPrice!)}',
+                              if (i.estPrice != null) '~${ref.read(moneyProvider).format(i.estPrice!)}',
                               if (i.checked && i.checkedByName != null) 'by ${i.checkedByName}',
                             ].join(' · '))
                           : null,

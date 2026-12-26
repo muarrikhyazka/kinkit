@@ -135,7 +135,7 @@ func alertText(category string, threshold int, spent, budget int64, monthLabel, 
 
 type alertChannel struct{ platform, token, chatID string }
 
-// checkBudgetAlerts runs one alert pass for the UTC month containing now.
+// checkBudgetAlerts runs one alert pass for each household's month containing now.
 // Errors for one account are logged and do not stop the others.
 func (app *App) checkBudgetAlerts(ctx context.Context, now time.Time) error {
 	rows, err := app.DB.Query(ctx, `SELECT u.id, COALESCE(u.currency,'IDR') FROM users u
@@ -162,12 +162,8 @@ func (app *App) checkBudgetAlerts(ctx context.Context, now time.Time) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	var rates map[string]float64
-	if c := loadFxCacheFile(fxCachePath()); c != nil {
-		rates = c.Rates
-	}
 	for _, a := range accts {
-		if _, err := app.checkAccountAlerts(ctx, a.id, a.currency, rates, now); err != nil {
+		if _, err := app.checkAccountAlerts(ctx, a.id, a.currency, app.ratesFor(ctx, a.id), now); err != nil {
 			log.Printf("budget alerts: account %d: %v", a.id, err)
 		}
 	}
@@ -177,7 +173,7 @@ func (app *App) checkBudgetAlerts(ctx context.Context, now time.Time) error {
 // checkAccountAlerts evaluates one account and returns the number of alerts
 // delivered (to at least one channel).
 func (app *App) checkAccountAlerts(ctx context.Context, aid int64, currency string, rates map[string]float64, now time.Time) (int, error) {
-	now = now.UTC()
+	now = wallClock(now, householdLocation(ctx, app, aid))
 	year, month := now.Year(), int(now.Month())
 	from, to := monthRange(year, month)
 

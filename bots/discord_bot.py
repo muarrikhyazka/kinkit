@@ -27,7 +27,7 @@ import discord
 
 import kinkit_common as kc
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+kc.setup_logging()
 logger = logging.getLogger("kinkit-discord")
 
 REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "300"))  # fallback full-rebuild cadence even if version never changes
@@ -76,7 +76,7 @@ class TenantClient(discord.Client):
             cmd, args = parsed
             if cmd not in kc.ANYWHERE and not self.in_household_channel(message.channel):
                 return
-            text, buttons = await kc.run_command(self.bot_token, user, cmd, args)
+            text, buttons = await kc.run_in_chat(self.bot_token, user, cmd, args, self.chat_id, message.channel.id)
             view = make_view(buttons)
             if view is not None:
                 await message.channel.send(text[:2000], view=view)
@@ -84,6 +84,10 @@ class TenantClient(discord.Client):
                 await message.channel.send(text[:2000])
             return
         if not self.in_household_channel(message.channel) or content.startswith(("!", "/")):
+            return
+        if not self.chat_id:
+            if kc.parse_spending_lines(content, {}):
+                await message.channel.send(kc.unlinked_notice(message.channel.id))
             return
         try:
             replies = await kc.log_spending(self.bot_token, user, content, "discord")
@@ -107,6 +111,9 @@ class TenantClient(discord.Client):
             return
         if interaction.channel is not None and not self.in_household_channel(interaction.channel):
             return
+        if not self.chat_id:
+            await interaction.response.send_message("Set this bot's chat ID in Kinkit under Integrations first.", ephemeral=True)
+            return
         # backend calls are quick, but defer-free responses must happen in 3s
         ok, message = await kc.handle_callback(self.bot_token, f"discord:{interaction.user.id}", data)
         try:
@@ -119,8 +126,14 @@ class TenantClient(discord.Client):
             logger.info(f"interaction response failed: {e}")
 
 
+def log_client_exit(task):
+    if not task.cancelled() and task.exception() is not None:
+        e = task.exception()
+        logger.error(f"Discord client stopped: {type(e).__name__}: {str(e)[:200]}")
+
+
 async def run():
-    clients = {}  # account_id -> (client, task)
+    clients = {}  # account_id -> (client, task, (platform_token, bot_token))
     intents = discord.Intents.default()
     intents.message_content = True
     last_version = None
@@ -153,20 +166,28 @@ async def run():
             for integ in integrations:
                 aid = integ["account_id"]
                 seen.add(aid)
+                sig = (integ.get("platform_token"), integ.get("bot_token"))
                 if aid in clients:
-                    clients[aid][0].chat_id = integ.get("chat_id")  # follow channel changes
-                    continue
+                    client, task, old_sig = clients[aid]
+                    if old_sig == sig and not task.done():
+                        client.chat_id = integ.get("chat_id")  # follow channel changes
+                        continue
+                    del clients[aid]  # token changed, or the client died: start over
+                    await client.close()
+                    task.cancel()
                 if not integ.get("platform_token"):
                     continue
-                client = TenantClient(integ["bot_token"], integ.get("chat_id"), intents=intents)
+                client = TenantClient(integ["bot_token"], integ.get("chat_id"), intents=intents,
+                                      allowed_mentions=discord.AllowedMentions(everyone=False, roles=False))
                 task = asyncio.create_task(client.start(integ["platform_token"]))
-                clients[aid] = (client, task)
+                task.add_done_callback(log_client_exit)
+                clients[aid] = (client, task, sig)
                 logger.info(f"Started Discord client for account {aid}")
 
             for aid in list(clients.keys()):
                 if aid not in seen:
                     logger.info(f"Stopping Discord client for account {aid} (integration removed/disabled)")
-                    client, task = clients.pop(aid)
+                    client, task, _ = clients.pop(aid)
                     await client.close()
                     task.cancel()
 

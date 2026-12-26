@@ -12,7 +12,7 @@ export function Content() {
       <Steps>
         <li>In Telegram, talk to <strong>@BotFather</strong>, create a bot and copy its <strong>bot token</strong>.</li>
         <li>Add the bot to your family group (or chat with it directly).</li>
-        <li>In Kinkit open <strong>Settings › Bots › Telegram</strong>, paste the token and enter the <strong>chat ID</strong>, for example <code>-1001234567890</code> for a group. Leave the chat ID blank to allow any chat.</li>
+        <li>In Kinkit open <strong>Settings › Bots › Telegram</strong>, paste the token and enter the <strong>chat ID</strong>, for example <code>-1001234567890</code> for a group. Until a chat ID is saved the bot only answers <code>/help</code>, <code>/link</code> and <code>/about</code>; send <code>/help</code> to see the ID to enter.</li>
         <li>Press <strong>Save</strong>, keep <strong>Enabled</strong> ticked, then <a href="/docs/bots-overview#link-your-chat-account">link your account</a> with <code>/link CODE</code>.</li>
       </Steps>
       <H2>Read plain messages in a group</H2>

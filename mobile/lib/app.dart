@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'notify/reminder_notifications.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
+import 'security/app_lock.dart';
 import 'state/providers.dart';
 import 'theme.dart';
 import 'widgets/kinkit_logo.dart';
@@ -19,6 +21,13 @@ class KinkitApp extends ConsumerWidget {
     ref.listen(meProvider, (prev, next) {
       if (prev != null && next == null) {
         _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+        // Logged out or expired: nothing of this account stays scheduled.
+      }
+    });
+    // Also covers a session that expired while the app was closed.
+    ref.listen(authProvider, (prev, next) {
+      if (next is AsyncData && next.value == null && ref.read(notifyEnabledProvider)) {
+        ref.read(reminderNotificationsProvider).cancelAll();
       }
     });
     return MaterialApp(
@@ -28,6 +37,7 @@ class KinkitApp extends ConsumerWidget {
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ref.watch(themeModeProvider),
+      builder: (context, child) => AppLockGate(child: child!),
       home: const AuthGate(),
     );
   }
@@ -49,7 +59,7 @@ class AuthGate extends ConsumerWidget {
     if (me == null) {
       return LoginScreen(startupError: auth.hasError ? auth.error.toString() : null);
     }
-    return HomeShell(key: ValueKey('shell-${me.accountId}-${me.memberId}'));
+    return NotificationSync(child: HomeShell(key: ValueKey('shell-${me.accountId}-${me.memberId}')));
   }
 }
 

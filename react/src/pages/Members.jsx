@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, formatRupiah, onSpendingChanged } from '../api'
+import { api, formatRupiah, onSpendingChanged, fromIDR, moneyCurrency } from '../api'
 import { useApi } from '../useApi'
 import { useAuth, ROLE_LABELS } from '../AuthContext.jsx'
 import { useToast, useHiddenIds } from '../Toast.jsx'
@@ -58,7 +58,7 @@ function MemberModal({ member, myRole, onClose, onSaved }) {
     email: member?.email || '',
     display_name: member?.display_name || '',
     role: member?.role || 'kid',
-    allowance: member?.allowance_monthly ?? '',
+    allowance: member?.allowance_monthly != null ? fromIDR(member.allowance_monthly) : '',
     password: '',
   })
   const [error, setError] = useState('')
@@ -75,12 +75,16 @@ function MemberModal({ member, myRole, onClose, onSaved }) {
     try {
       if (editing) {
         const payload = { display_name: form.display_name }
-        if (!isOwnerRow) { payload.role = form.role; payload.allowance_monthly = allowance }
+        if (!isOwnerRow) {
+          payload.role = form.role
+          const before = member.allowance_monthly != null ? fromIDR(member.allowance_monthly) || null : null
+          if (allowance !== before) Object.assign(payload, { allowance_monthly: allowance }, moneyCurrency())
+        }
         if (form.password) payload.password = form.password
         await api.updateMember(member.id, payload)
         toast.success(`Saved ${form.display_name || member.email}`)
       } else {
-        await api.addMember({ email: form.email, display_name: form.display_name, role: form.role, password: form.password, allowance_monthly: allowance })
+        await api.addMember({ email: form.email, display_name: form.display_name, role: form.role, password: form.password, allowance_monthly: allowance, ...moneyCurrency() })
         toast.success(`Added ${form.display_name || form.email}. Share the email and temporary password with them.`)
       }
       onSaved()
@@ -150,6 +154,7 @@ export default function Members() {
   const members = (data?.members || []).filter(m => !hidden.has(m.id))
 
   function remove(m) {
+    if (!window.confirm(`Remove ${m.display_name} from the household? Their login stops working.`)) return
     hide(m.id)
     toast.undoable({
       message: `Removed ${m.display_name}`,

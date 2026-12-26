@@ -91,8 +91,8 @@ func TestParseAmountText(t *testing.T) {
 			t.Errorf("listParseAmount(%q) should fail", in)
 		}
 	}
-	if listFormatIDR(1250000) != "Rp1.250.000" || listFormatIDR(500) != "Rp500" {
-		t.Error("listFormatIDR")
+	if formatAlertAmount(1250000, "IDR", nil) != "Rp1.250.000" || formatAlertAmount(500, "IDR", nil) != "Rp500" {
+		t.Error("formatAlertAmount")
 	}
 }
 
@@ -506,7 +506,7 @@ func TestListsBotEndpoints(t *testing.T) {
 	_, aid := c.signup()
 	ctx := context.Background()
 	var integ map[string]any
-	if code := c.do("POST", "/api/integrations", map[string]any{"platform": "telegram", "platform_token": "123:abc"}, &integ); code != 200 {
+	if code := c.do("POST", "/api/integrations", map[string]any{"platform": "telegram", "platform_token": "123:abc", "chat_id": "-1"}, &integ); code != 200 {
 		t.Fatalf("integration: %d %v", code, integ)
 	}
 	var token string

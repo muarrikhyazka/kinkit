@@ -117,4 +117,13 @@ void main() {
       expect(parseDecimalAmount(''), isNull);
     });
   });
+
+  test('plain http is only allowed on the local network', () {
+    for (final ok in ['http://10.0.2.2:5000', 'http://192.168.1.5', 'http://nas.local', 'http://localhost:9', 'http://100.101.1.1', 'https://kinkit.example.com']) {
+      expect(AppConfig.isInsecureRemote(ok), isFalse, reason: ok);
+    }
+    for (final bad in ['http://kinkit.example.com', 'http://8.8.8.8', 'http://10.example.com']) {
+      expect(AppConfig.isInsecureRemote(bad), isTrue, reason: bad);
+    }
+  });
 }

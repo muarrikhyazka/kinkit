@@ -46,7 +46,7 @@ function useUndoableDelete({ toast, hide, unhide, onDelete, onChanged, canForce 
 }
 
 function AccountSettings() {
-  const { user, setUserCurrency, refreshUser } = useAuth()
+  const { user, refreshUser } = useAuth()
   const toast = useToast()
   const [currency, setCurrencyLocal] = useState(user?.currency || 'IDR')
   const [household, setHousehold] = useState(user?.household_name || '')
@@ -69,8 +69,8 @@ function AccountSettings() {
     setCurrencyLocal(code)
     try {
       await api.updateSettings({ currency: code })
-      setUserCurrency(code)
-      toast.success(`Display currency set to ${code}`)
+      await refreshUser() // brings the new pinned exchange rate
+      toast.success(`Household currency set to ${code}`)
     } catch (err) {
       setCurrencyLocal(prev)
       toast.error(err.message)
@@ -81,8 +81,8 @@ function AccountSettings() {
     <div className="card">
       <h2>Account Settings</h2>
       <p className="muted">
-        Display currency: amounts are stored in IDR and converted to the selected currency for display
-        using daily exchange rates, so shown values are approximate. Your stored data never changes.
+        Household currency: amounts are typed and shown in this currency. They are stored in IDR, using the
+        exchange rate from the day you pick the currency, so your budgets and goals don't move with daily rates.
       </p>
       {/* --- family name (family admin only); shown in the sidebar, top bar and page title --- */}
       <form className="inline-form" onSubmit={saveHousehold} style={{ marginBottom: '1rem' }}>

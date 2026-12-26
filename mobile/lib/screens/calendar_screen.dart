@@ -761,9 +761,9 @@ class _ActivitySheetState extends ConsumerState<ActivitySheet> {
           if (_repeat != 'none') ...[
             Row(children: [
               const Text('Every'),
-              IconButton(onPressed: _interval > 1 ? () => setState(() => _interval--) : null, icon: const Icon(Icons.remove_circle_outline)),
+              IconButton(tooltip: 'Shorter interval', onPressed: _interval > 1 ? () => setState(() => _interval--) : null, icon: const Icon(Icons.remove_circle_outline)),
               Text('$_interval', style: const TextStyle(fontWeight: FontWeight.w700)),
-              IconButton(onPressed: _interval < 99 ? () => setState(() => _interval++) : null, icon: const Icon(Icons.add_circle_outline)),
+              IconButton(tooltip: 'Longer interval', onPressed: _interval < 99 ? () => setState(() => _interval++) : null, icon: const Icon(Icons.add_circle_outline)),
               Text({'daily': 'day(s)', 'weekly': 'week(s)', 'monthly': 'month(s)', 'yearly': 'year(s)'}[_repeat] ?? ''),
             ]),
             if (_repeat == 'weekly')

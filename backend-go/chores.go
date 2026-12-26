@@ -53,10 +53,10 @@ func init() {
 
 func RegisterChoreRoutes(r chi.Router, app *App) {
 	r.Get("/chores", app.handleListChores)
-	r.Post("/chores", app.handleCreateChore)
+	r.Post("/chores", app.moneyIn(app.handleCreateChore, "reward_amount"))
 	r.Get("/chores/today", app.handleChoresToday)
 	r.Get("/chores/instances", app.handleChoreInstances)
-	r.Patch("/chores/{id}", app.handleUpdateChore)
+	r.Patch("/chores/{id}", app.moneyIn(app.handleUpdateChore, "reward_amount"))
 	r.Delete("/chores/{id}", app.handleDeleteChore)
 	r.Post("/chores/{id}/complete", app.handleCompleteChore)
 	r.Post("/chores/{id}/approve", app.choreActionHandler("approve"))

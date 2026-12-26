@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useId } from 'react'
+import { inForeignHousehold } from './api'
+import { parseLooseAmount } from './receiptOcr.js'
 
 function formatThousands(n) {
   if (n === '' || n === null || n === undefined) return ''
@@ -24,6 +26,19 @@ export function parseShorthand(text) {
   return Math.round(parseFloat(m[1].replace(',', '.')) * SUFFIX[m[2]])
 }
 
+const round2 = n => Math.round(n * 100) / 100
+
+// Non-IDR households: plain decimals ("12.50", "12,50"), plus the shorthand.
+function interpretDecimal(raw) {
+  if (/[a-z]/i.test(raw)) {
+    const v = parseShorthand(raw)
+    return { display: raw, value: v ?? '', shorthand: true, parsed: v }
+  }
+  const n = parseLooseAmount(raw)
+  const value = Number.isFinite(n) ? round2(raw.trim().startsWith('-') ? -n : n) : ''
+  return { display: raw, value, shorthand: false }
+}
+
 // Decide what to show and what number it means for the raw text typed so far.
 function interpret(raw) {
   if (/[a-z]/i.test(raw)) {
@@ -42,8 +57,12 @@ function interpret(raw) {
  * resolved amount while shorthand is being typed.
  * onChange(value) fires while typing, onBlur(value) on blur; value is a number or ''.
  */
-export default function MoneyInput({ value, onChange, onBlur, className = '', ...props }) {
-  const [display, setDisplay] = useState(formatThousands(value))
+export default function MoneyInput({ value, onChange, onBlur, className = '', idr = false, ...props }) {
+  // idr: the field is in IDR even though the household uses another currency
+  const decimal = !idr && inForeignHousehold()
+  const read = decimal ? interpretDecimal : interpret
+  const format = decimal ? v => (v === '' || v == null || Number.isNaN(Number(v)) ? '' : String(round2(Number(v)))) : formatThousands
+  const [display, setDisplay] = useState(format(value))
   const emitted = useRef(value)
   const hintId = useId()
 
@@ -52,25 +71,25 @@ export default function MoneyInput({ value, onChange, onBlur, className = '', ..
   useEffect(() => {
     if (value !== emitted.current) {
       emitted.current = value
-      setDisplay(formatThousands(value))
+      setDisplay(format(value))
     }
   }, [value])
 
   function handleChange(e) {
-    const r = interpret(e.target.value)
+    const r = read(e.target.value)
     setDisplay(r.display)
     emitted.current = r.value
     onChange && onChange(r.value)
   }
 
   function handleBlur(e) {
-    const r = interpret(e.target.value)
+    const r = read(e.target.value)
     if (r.shorthand && r.parsed == null) { onBlur && onBlur(r.value); return } // keep text so the user can fix it
-    setDisplay(formatThousands(r.value))
+    setDisplay(format(r.value))
     onBlur && onBlur(r.value)
   }
 
-  const r = /[a-z]/i.test(display) ? interpret(display) : null
+  const r = /[a-z]/i.test(display) ? read(display) : null
 
   return (
     <span className={`money-input ${className}`}>

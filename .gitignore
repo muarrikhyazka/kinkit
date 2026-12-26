@@ -15,3 +15,6 @@ backend-go/kinkit-go
 backend-go/*.exe
 backend-go/*.test
 backend-go/*.out
+
+# Local backups (scripts/backup.sh)
+backups/

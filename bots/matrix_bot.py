@@ -22,6 +22,7 @@ answer them with "!rem <id> done | snooze | tomorrow".
 """
 import asyncio
 import logging
+import os
 from urllib.error import URLError
 
 import aiohttp
@@ -29,10 +30,26 @@ import aiohttp
 import chat_helpers as ch
 import kinkit_common as kc
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+kc.setup_logging()
 logger = logging.getLogger("kinkit-matrix")
 
 SYNC_TIMEOUT_MS = 30000
+# The homeserver URL is typed by a household, so it may not point inside the server's network.
+ALLOW_PRIVATE = os.environ.get("ALLOW_PRIVATE_HOMESERVERS", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+class PublicResolver(aiohttp.DefaultResolver):
+    async def resolve(self, host, port=0, family=0):
+        found = await super().resolve(host, port, family)
+        if not all(ch.public_address(r["host"]) for r in found):
+            raise OSError("homeserver address is not public")
+        return found
+
+
+def new_session():
+    if ALLOW_PRIVATE:
+        return aiohttp.ClientSession()
+    return aiohttp.ClientSession(connector=aiohttp.TCPConnector(resolver=PublicResolver()))
 
 
 class MatrixError(Exception):
@@ -57,6 +74,9 @@ class MatrixTenant:
     async def start(self):
         if not ch.valid_homeserver(self.homeserver):
             raise ValueError("invalid homeserver URL")
+        if not ALLOW_PRIVATE and ch.blocked_ip_literal(self.homeserver):
+            logger.error("Matrix: homeserver address is not public (set ALLOW_PRIVATE_HOMESERVERS=true to allow it)")
+            raise ValueError("homeserver address is not public")
         self.task = asyncio.create_task(self.run())
 
     async def stop(self):
@@ -75,13 +95,13 @@ class MatrixTenant:
     async def call(self, method, path, params=None, body=None, timeout=20):
         url = ch.matrix_url(self.homeserver, path)
         headers = {"Authorization": f"Bearer {self.access}"}
-        async with self.session.request(method, url, params=params, json=body, headers=headers,
+        async with self.session.request(method, url, params=params, json=body, headers=headers, allow_redirects=ALLOW_PRIVATE,
                                         timeout=aiohttp.ClientTimeout(total=timeout)) as resp:
             try:
                 data = await resp.json(content_type=None)
             except Exception:
                 data = {}
-            if resp.status >= 400:
+            if resp.status >= 300:
                 raise MatrixError(resp.status, (data or {}).get("errcode", "") if isinstance(data, dict) else "")
             return data if isinstance(data, dict) else {}
 
@@ -101,7 +121,7 @@ class MatrixTenant:
 
     async def run(self):
         delay = 5
-        self.session = aiohttp.ClientSession()
+        self.session = new_session()
         flt = ch.matrix_filter(self.room)
         while True:
             try:

@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -136,28 +139,58 @@ func main() {
 
 	r := newRouter(app)
 
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           r,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      120 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
+	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		<-stop.Done()
+		ctx, c := context.WithTimeout(context.Background(), 8*time.Second)
+		defer c()
+		_ = srv.Shutdown(ctx)
+	}()
 	log.Printf("kinkit listening on :%s", cfg.Port)
-	if err := http.ListenAndServe(":"+cfg.Port, r); err != nil {
+	if err := srv.ListenAndServe(); err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+	<-done
 }
 
 // newRouter builds the full HTTP handler (API + SPA fallback).
 func newRouter(app *App) http.Handler {
 	r := chi.NewRouter()
 	if !app.quietLogs {
-		r.Use(middleware.Logger)
+		r.Use(redactQueryForLog, middleware.Logger)
 	}
-	r.Use(middleware.Recoverer)
+	r.Use(middleware.Recoverer, securityHeaders(app.Cfg.CookieSecure))
 
 	r.Route("/api", func(api chi.Router) {
+		api.Use(limitBody, csrfGuard)
 		// --- family ---
 		api.Use(app.memberMiddleware) // resolves acting member + central role rules (family.go)
 		// --- end family ---
 		api.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+			defer cancel()
+			if err := app.DB.Ping(ctx); err != nil {
+				log.Printf("ping: %v", err)
+				jsonError(w, http.StatusServiceUnavailable, "database unavailable")
+				return
+			}
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		})
 		RegisterAuthRoutes(api, app)         // login/signup/me/logout/password-reset/verify-email
+		RegisterAccountRoutes(api, app)      // two-step sign-in, Google, transfer admin, restore
+		RegisterBillRoutes(api, app)         // bills and debts
 		RegisterFinanceRoutes(api, app)      // spending/budgeting/assets/setup/categories/accounts/income-sources/reports/trend/fx-rates
 		RegisterAdminRoutes(api, app)        // super-admin: accounts/stats/reset-demo-data
 		RegisterIntegrationRoutes(api, app)  // per-account integrations CRUD

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api, formatRupiah } from '../api'
+import { api, formatRupiah, fromIDR, toIDR, moneyCurrency } from '../api'
 import { useApi, useSetup } from '../useApi'
 import { useToast, useHiddenIds } from '../Toast.jsx'
 import Modal from '../Modal.jsx'
@@ -34,8 +34,8 @@ function GoalModal({ initial, categories, assets, onClose, onSaved }) {
   const toast = useToast()
   const [form, setForm] = useState(() => ({
     name: initial?.name || '', emoji: '', color: initial?.color || COLORS[0],
-    target_amount: initial?.target_amount ?? '', target_date: initial?.target_date || '',
-    saved_amount: initial?.saved_amount ?? 0, category_id: initial?.category_id ?? '', asset_ids: initial?.asset_ids || [],
+    target_amount: initial ? fromIDR(initial.target_amount) : '', target_date: initial?.target_date || '',
+    saved_amount: initial ? fromIDR(initial.saved_amount) : 0, category_id: initial?.category_id ?? '', asset_ids: initial?.asset_ids || [],
   }))
   const [error, setError] = useState('')
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -54,8 +54,12 @@ function GoalModal({ initial, categories, assets, onClose, onSaved }) {
       category_id: form.category_id ? Number(form.category_id) : null,
     }
     try {
-      if (initial) await api.updateGoal(initial.id, payload)
-      else await api.addGoal(payload)
+      if (initial) {
+        // unchanged amounts are left out so converting back and forth can't nudge them
+        if (payload.target_amount === fromIDR(initial.target_amount)) delete payload.target_amount
+        if (payload.saved_amount === fromIDR(initial.saved_amount)) delete payload.saved_amount
+        await api.updateGoal(initial.id, { ...payload, ...moneyCurrency() })
+      } else await api.addGoal({ ...payload, ...moneyCurrency() })
       toast.success(initial ? 'Goal saved' : `Goal "${payload.name}" created`)
       onSaved()
     } catch (err) { setError(err.message) }
@@ -193,7 +197,7 @@ export default function Goals() {
   async function contribute(goal, amount) {
     try {
       await api.contributeGoal(goal.id, amount)
-      toast.success(`${amount > 0 ? 'Added' : 'Withdrew'} ${formatRupiah(Math.abs(amount))} ${amount > 0 ? 'to' : 'from'} "${goal.name}"`)
+      toast.success(`${amount > 0 ? 'Added' : 'Withdrew'} ${formatRupiah(toIDR(Math.abs(amount)))} ${amount > 0 ? 'to' : 'from'} "${goal.name}"`)
       res.reload()
     } catch (e) { toast.error(e.message) }
   }

@@ -26,6 +26,7 @@ export function Content() {
       </Callout>
 
       <H2>Logging in and out</H2>
+      <p>Forgot your password, want a second lock on your login, or want to delete your account? See <Link to="/docs/security">Sign-in security</Link>.</p>
       <p>Enter your email and password and press <strong>Log in</strong>. Every member logs in with their own email, so points, chores and reminders are always attributed to the right person.</p>
       <ul>
         <li>The sidebar footer (or <strong>More</strong> on a phone) has <strong>Log out</strong>.</li>

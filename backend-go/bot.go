@@ -34,10 +34,19 @@ func botAuth(app *App, h func(http.ResponseWriter, *http.Request, *App, int64)) 
 			return
 		}
 		var aid int64
+		var platform string
+		var unlinked bool
 		err := app.DB.QueryRow(context.Background(),
-			"SELECT account_id FROM integrations WHERE bot_token=$1 AND enabled=TRUE", token).Scan(&aid)
+			"SELECT i.account_id, i.platform, COALESCE(i.chat_id,'')='' AND COALESCE(i.platform_token,'')<>'' "+
+				"FROM integrations i JOIN users u ON u.id=i.account_id WHERE i.bot_token=$1 AND i.enabled=TRUE AND NOT u.is_disabled", token).
+			Scan(&aid, &platform, &unlinked)
 		if err != nil {
 			jsonError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		// with no chat ID anyone who finds the bot could reach the household
+		if unlinked && isChatPlatform(platform) && r.URL.Path != "/api/bot/link" && r.URL.Path != "/api/bot/config" {
+			jsonError(w, http.StatusForbidden, "Set this bot's chat ID in Kinkit under Integrations first.")
 			return
 		}
 		h(w, r, app, aid)
@@ -51,7 +60,7 @@ func botConfig(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 	reminders := []map[string]any{}
 	rows, err := app.DB.Query(ctx, "SELECT id, account_id, job_name, days, hour, minute, enabled, last_run FROM reminder_schedules WHERE account_id=$1 AND enabled=TRUE", aid)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	for rows.Next() {
@@ -61,7 +70,7 @@ func botConfig(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 		var lastRun *string
 		if err := rows.Scan(&id, &accountID, &jobName, &days, &hour, &minute, &enabled, &lastRun); err != nil {
 			rows.Close()
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		reminders = append(reminders, map[string]any{
@@ -74,14 +83,14 @@ func botConfig(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 	ingredients := []string{}
 	rows2, err := app.DB.Query(ctx, "SELECT name FROM mandatory_ingredients WHERE account_id=$1", aid)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	for rows2.Next() {
 		var name string
 		if err := rows2.Scan(&name); err != nil {
 			rows2.Close()
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		ingredients = append(ingredients, name)
@@ -91,14 +100,14 @@ func botConfig(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 	keywords := map[string]string{}
 	rows3, err := app.DB.Query(ctx, "SELECT keyword, category FROM category_keywords WHERE account_id=$1", aid)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	for rows3.Next() {
 		var k, c string
 		if err := rows3.Scan(&k, &c); err != nil {
 			rows3.Close()
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		keywords[k] = c
@@ -109,7 +118,7 @@ func botConfig(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 	categoryList := []map[string]any{} // [{id, name}] for chat category pickers (callback data carries the id)
 	rows4, err := app.DB.Query(ctx, "SELECT id, name FROM categories WHERE account_id=$1 ORDER BY id", aid)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	for rows4.Next() {
@@ -117,7 +126,7 @@ func botConfig(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 		var name string
 		if err := rows4.Scan(&id, &name); err != nil {
 			rows4.Close()
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		categories = append(categories, name)
@@ -125,7 +134,10 @@ func botConfig(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 	}
 	rows4.Close()
 
+	currency, rate := app.householdRate(ctx, aid)
 	writeJSON(w, http.StatusOK, map[string]any{
+		"currency":              currency,
+		"fx_rate":               rate,
 		"reminders":             reminders,
 		"mandatory_ingredients": ingredients,
 		"category_keywords":     keywords,
@@ -144,7 +156,8 @@ func botAddSpending(w http.ResponseWriter, r *http.Request, app *App, aid int64)
 		Description string  `json:"description"`
 		Category    *string `json:"category"`
 		CategoryID  *int64  `json:"category_id"` // alternative to category (chat pickers send the id)
-		Amount      int64   `json:"amount"`
+		Amount      float64 `json:"amount"`
+		Currency    string  `json:"currency"` // empty = household currency
 		Source      *string `json:"source"`
 	}
 	if err := decodeJSON(r, &d); err != nil {
@@ -180,12 +193,20 @@ func botAddSpending(w http.ResponseWriter, r *http.Request, app *App, aid int64)
 	if m, ok := botActor(ctx, app, r, aid); ok {
 		memberID = &m.ID
 	}
-	var newID int64
-	err := app.DB.QueryRow(ctx,
-		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, member_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id",
-		aid, d.TxDate, d.Description, catID, d.Category, d.Amount, source, memberID).Scan(&newID)
+	if d.Currency == "" {
+		d.Currency, _ = app.householdRate(ctx, aid)
+	}
+	idr, curCode, origAmount, fxRate, err := app.resolveMoney(ctx, aid, d.Amount, d.Currency)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		writeMoneyError(w, err)
+		return
+	}
+	var newID int64
+	err = app.DB.QueryRow(ctx,
+		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, member_id, currency, original_amount, fx_rate) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
+		aid, d.TxDate, d.Description, catID, d.Category, idr, source, memberID, curCode, origAmount, fxRate).Scan(&newID)
+	if err != nil {
+		dbError(w, err)
 		return
 	}
 	app.awardPointsForLog(ctx, aid)
@@ -202,7 +223,7 @@ func botRecentSpending(w http.ResponseWriter, r *http.Request, app *App, aid int
 	rows, err := app.DB.Query(context.Background(),
 		"SELECT id, tx_date, description, category_name, amount FROM spending WHERE account_id=$1 ORDER BY id DESC LIMIT $2", aid, n)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	defer rows.Close()
@@ -220,7 +241,7 @@ func botSearchSpending(w http.ResponseWriter, r *http.Request, app *App, aid int
 		"SELECT id, tx_date, description, category_name, amount FROM spending WHERE account_id=$1 AND description ILIKE $2 ORDER BY id DESC LIMIT 50",
 		aid, "%"+q+"%")
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	defer rows.Close()
@@ -284,7 +305,7 @@ func botUpdateCategory(w http.ResponseWriter, r *http.Request, app *App, aid int
 	tag, err := app.DB.Exec(ctx, "UPDATE spending SET category_id=$1, category_name=$2 WHERE id=$3 AND account_id=$4",
 		catID, d.Category, sid, aid)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	if tag.RowsAffected() == 0 {
@@ -318,7 +339,7 @@ func botUpdateDate(w http.ResponseWriter, r *http.Request, app *App, aid int64) 
 		return
 	}
 	if _, err := app.DB.Exec(ctx, "UPDATE spending SET tx_date=$1 WHERE id=$2", d.TxDate, sid); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

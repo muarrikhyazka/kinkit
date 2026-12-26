@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useAuth, canLogSpending, canManage } from './AuthContext.jsx'
 import { useOffline } from './OfflineContext.jsx'
 import { useTheme, THEMES } from './ThemeContext.jsx'
-import { formatRupiah, onSpendingChanged } from './api'
+import { formatRupiah, formatOriginal, onSpendingChanged } from './api'
 import { navRoutes, routeTo, routeEnd } from './routes.jsx'
 import QuickAddSpending from './QuickAddSpending.jsx'
 import GamificationBadge from './GamificationBadge.jsx'
@@ -52,7 +52,7 @@ function FailedSyncBanner({ items, onDismiss }) {
       <ul>
         {items.map(f => (
           <li key={f.client_id}>
-            <span>{f.tx_date} · {f.description} · {f.category} · {formatRupiah(f.amount)}: <em>{f.error}</em></span>
+            <span>{f.tx_date} · {f.description} · {f.category} · {f.currency && f.currency !== 'IDR' ? formatOriginal(f.amount, f.currency) : formatRupiah(f.amount)}: <em>{f.error}</em></span>
             <button className="icon-btn" onClick={() => onDismiss(f.client_id)} aria-label={`Dismiss failed entry ${f.description}`}>
               <IconClose width={12} height={12} />
             </button>

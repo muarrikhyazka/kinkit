@@ -32,11 +32,12 @@ import os
 from urllib.error import URLError
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import InvalidToken
 from telegram.ext import Application, CallbackQueryHandler, ContextTypes, MessageHandler, filters
 
 import kinkit_common as kc
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+kc.setup_logging()
 logger = logging.getLogger("kinkit-telegram")
 
 REFRESH_SECONDS = int(os.environ.get("REFRESH_SECONDS", "300"))  # fallback full-rebuild cadence even if version never changes
@@ -66,10 +67,14 @@ def make_handlers(bot_token, chat_id, bot_username=None):
             cmd, args = parsed
             if cmd not in kc.ANYWHERE and not in_household_chat(update):
                 return
-            text, buttons = await kc.run_command(bot_token, actor(update), cmd, args)
+            text, buttons = await kc.run_in_chat(bot_token, actor(update), cmd, args, chat_id, update.effective_chat.id)
             await msg.reply_text(text, reply_markup=keyboard(buttons))
             return
         if msg.text.startswith("/") or not in_household_chat(update):
+            return
+        if not chat_id:
+            if kc.parse_spending_lines(msg.text, {}):
+                await msg.reply_text(kc.unlinked_notice(update.effective_chat.id))
             return
         try:
             replies = await kc.log_spending(bot_token, actor(update), msg.text, "telegram")
@@ -88,6 +93,9 @@ def make_handlers(bot_token, chat_id, bot_username=None):
             return
         if query.message is not None and not in_household_chat(update):
             await query.answer()
+            return
+        if not chat_id:
+            await query.answer(text="Set this bot's chat ID in Kinkit under Integrations first.", show_alert=True)
             return
         ok, message = await kc.handle_callback(bot_token, actor(update), query.data)
         await query.answer(text=message[:190], show_alert=not ok)
@@ -203,14 +211,19 @@ async def run():
                 except Exception as e:
                     logger.error(f"Failed to start bot for account {aid}: {e}")
                     # Transient (e.g. Telegram timeout): retry on the next check
-                    # instead of waiting for the periodic full refresh.
-                    last_full_rebuild = 0.0
+                    # instead of waiting for the periodic full refresh. A rejected
+                    # token only changes through the UI, which bumps the version.
+                    if not isinstance(e, InvalidToken):
+                        last_full_rebuild = 0.0
 
             for aid in list(apps.keys()):
                 if aid not in seen:
                     logger.info(f"Stopping Telegram bot for account {aid} (integration removed/disabled)")
                     sigs.pop(aid, None)
-                    await stop_tenant(apps.pop(aid))
+                    try:
+                        await stop_tenant(apps.pop(aid))
+                    except Exception as e:
+                        logger.error(f"Failed to stop bot for account {aid}: {e}")
 
         await asyncio.sleep(VERSION_CHECK_SECONDS)
 

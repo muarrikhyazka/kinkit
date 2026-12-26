@@ -52,6 +52,9 @@ func (app *App) handleListTVTokens(w http.ResponseWriter, r *http.Request) {
 			dbError(w, err)
 			return
 		}
+		if m, ok := currentMember(r); ok && !canManageFamily(m.Role) {
+			t.Token = ""
+		}
 		t.CreatedAt = created.UTC().Format(time.RFC3339)
 		if used != nil {
 			s := used.UTC().Format(time.RFC3339)
@@ -221,7 +224,7 @@ func (app *App) handleTVData(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
-	now := time.Now().UTC()
+	now := app.localNow(ctx, aid)
 	year, month := now.Year(), int(now.Month())
 	report, err := app.tvMonthReport(ctx, aid, year, month)
 	if err != nil {
@@ -236,7 +239,8 @@ func (app *App) handleTVData(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{
 		"year": year, "month": month, "currency": currency, "display_name": display,
 		"household_name": strings.TrimSpace(family), "report": report, "trend": trend,
-		"board": nil, "cards": map[string]widgetCard{},
+		"fx_rate": app.ratesFor(ctx, aid)[currency],
+		"board":   nil, "cards": map[string]widgetCard{},
 	}
 	if family == "" {
 		out["household_name"] = app.loadHouseholdName(ctx, aid)

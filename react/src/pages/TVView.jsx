@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, dataApi, formatRupiah, MONTHS, setCurrency } from '../api'
-import { currentUTCPeriod } from '../YearContext.jsx'
+import { currentPeriod } from '../YearContext.jsx'
 import BarChart from '../BarChart.jsx'
 import { Skeleton } from '../Skeleton.jsx'
 import { useAuth } from '../AuthContext.jsx'
@@ -26,9 +26,9 @@ export default function TVView({ token }) {
   const [family, setFamily] = useState('')
   const [board, setBoard] = useState(null) // widget board this link shows: {name, layout:{widgets}, cards, timezone}
   const auth = useAuth()
-  // UTC "current month", re-evaluated on every refresh so an always-on screen
+  // Current month, re-evaluated on every refresh so an always-on screen
   // rolls over to the new month by itself.
-  const [period, setPeriod] = useState(currentUTCPeriod)
+  const [period, setPeriod] = useState(currentPeriod)
   const { year, month } = period
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export default function TVView({ token }) {
       if (token) {
         dataApi.tvData(token)
           .then(d => {
-            if (d.currency) setCurrency(d.currency)
+            if (d.currency) setCurrency(d.currency, d.fx_rate)
             setFamily((d.household_name || d.display_name || '').trim())
             setReport(d.report); setTrend(d.trend); setPeriod({ year: d.year, month: d.month }); setError('')
             setBoard(d.board ? { name: d.board.name, widgets: d.board.layout?.widgets || [], background: normalizeHex(d.board.layout?.background), cards: d.cards || {}, timezone: d.timezone } : null)
@@ -47,7 +47,7 @@ export default function TVView({ token }) {
           })
         return
       }
-      const p = currentUTCPeriod()
+      const p = currentPeriod()
       Promise.all([api.report(p.year, p.month), api.trend(p.year, p.month, 6)])
         .then(([r, t]) => { setReport(r); setTrend(t); setPeriod(p); setError('') })
         .catch(e => setError(e.message))
@@ -74,6 +74,7 @@ export default function TVView({ token }) {
   if (board) {
     return (
       <div className={`tv-view tv-board ${board.background ? 'has-bg' : ''}`} style={backdropStyle(board.background)}>
+        <h1 className="sr-only">{board.name}</h1>
         <div className="tv-header">
           <div className="tv-brand-row">
             <KinkitLogo className="tv-logo" aria-hidden="true" />
@@ -96,6 +97,7 @@ export default function TVView({ token }) {
 
   return (
     <div className="tv-view">
+      <h1 className="sr-only">Kinkit TV view</h1>
       <div className="tv-header">
         <div className="tv-brand-row">
           <KinkitLogo className="tv-logo" aria-hidden="true" />

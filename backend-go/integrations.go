@@ -69,7 +69,7 @@ func listIntegrations(w http.ResponseWriter, r *http.Request, app *App, aid int6
 	rows, err := app.DB.Query(context.Background(),
 		"SELECT id, platform, chat_id, enabled, bot_token, platform_token, extra, created_at FROM integrations WHERE account_id=$1 ORDER BY id", aid)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	defer rows.Close()
@@ -78,8 +78,12 @@ func listIntegrations(w http.ResponseWriter, r *http.Request, app *App, aid int6
 		var ir integrationRow
 		var platformToken, extra *string
 		if err := rows.Scan(&ir.ID, &ir.Platform, &ir.ChatID, &ir.Enabled, &ir.BotToken, &platformToken, &extra, &ir.CreatedAt); err != nil {
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
+		}
+		// bot_token grants write access to /api/bot/*, so kids and viewers don't get it
+		if m, ok := currentMember(r); ok && !canManageFamily(m.Role) {
+			ir.BotToken = ""
 		}
 		if platformToken != nil && *platformToken != "" {
 			ir.HasPlatformToken = true
@@ -126,7 +130,7 @@ func addIntegration(w http.ResponseWriter, r *http.Request, app *App, aid int64)
 	}
 	botToken, err := genBotToken()
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	var newID int64
@@ -139,7 +143,7 @@ func addIntegration(w http.ResponseWriter, r *http.Request, app *App, aid int64)
 		return
 	}
 	if err := bumpIntegrationsVersion(context.Background(), app); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": newID, "bot_token": botToken})
@@ -167,6 +171,12 @@ func updateIntegration(w http.ResponseWriter, r *http.Request, app *App, aid int
 		n++
 	}
 	if v, ok := d["extra"].(string); ok && strings.TrimSpace(v) != "" {
+		var platform string
+		_ = app.DB.QueryRow(r.Context(), "SELECT platform FROM integrations WHERE id=$1 AND account_id=$2", iid, aid).Scan(&platform)
+		if platform == "matrix" && !validHomeserver(v) {
+			jsonError(w, http.StatusBadRequest, "matrix needs the homeserver URL (https://...)")
+			return
+		}
 		sets = append(sets, "extra=$"+strconv.Itoa(n))
 		params = append(params, strings.TrimSpace(v))
 		n++
@@ -189,11 +199,11 @@ func updateIntegration(w http.ResponseWriter, r *http.Request, app *App, aid int
 	q := "UPDATE integrations SET " + strings.Join(sets, ",") +
 		" WHERE id=$" + strconv.Itoa(n) + " AND account_id=$" + strconv.Itoa(n+1)
 	if _, err := app.DB.Exec(context.Background(), q, params...); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	if err := bumpIntegrationsVersion(context.Background(), app); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -206,11 +216,11 @@ func deleteIntegration(w http.ResponseWriter, r *http.Request, app *App, aid int
 		return
 	}
 	if _, err := app.DB.Exec(context.Background(), "DELETE FROM integrations WHERE id=$1 AND account_id=$2", iid, aid); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	if err := bumpIntegrationsVersion(context.Background(), app); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

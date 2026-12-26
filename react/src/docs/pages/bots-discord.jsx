@@ -12,7 +12,7 @@ export function Content() {
       <Steps>
         <li>In the Discord Developer Portal create an application and a bot, and copy its <strong>bot token</strong>.</li>
         <li>Invite the bot to your server and let it read and post in your family channel.</li>
-        <li>In Kinkit open <strong>Settings › Bots › Discord</strong>, paste the token and enter the <strong>channel ID</strong> (turn on Developer Mode in Discord, then right-click the channel › Copy ID). Leave it blank to allow any channel.</li>
+        <li>In Kinkit open <strong>Settings › Bots › Discord</strong>, paste the token and enter the <strong>channel ID</strong> (turn on Developer Mode in Discord, then right-click the channel › Copy ID). Until it is saved the bot only answers <code>/help</code>, <code>/link</code> and <code>/about</code>.</li>
         <li>Press <strong>Save</strong>, keep <strong>Enabled</strong> ticked, then <a href="/docs/bots-overview#link-your-chat-account">link your account</a> with <code>/link CODE</code>.</li>
       </Steps>
       <Callout type="tip">

@@ -591,7 +591,7 @@ func (h multiHeaderRT) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestChoreBotEndpoints(t *testing.T) {
 	f := newChoreFixture(t)
 	ctx := context.Background()
-	if code := f.owner.do("POST", "/api/integrations", map[string]any{"platform": "telegram", "platform_token": "1:abc"}, nil); code != 200 {
+	if code := f.owner.do("POST", "/api/integrations", map[string]any{"platform": "telegram", "platform_token": "1:abc", "chat_id": "-1"}, nil); code != 200 {
 		t.Fatalf("integration: %d", code)
 	}
 	var token string

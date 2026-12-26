@@ -53,18 +53,18 @@ func adminStats(w http.ResponseWriter, r *http.Request, app *App, _ int64) {
 	if err := app.DB.QueryRow(ctx,
 		"SELECT COUNT(*), COALESCE(SUM(CASE WHEN is_disabled THEN 0 ELSE 1 END),0), COALESCE(SUM(CASE WHEN is_disabled THEN 1 ELSE 0 END),0) FROM users").
 		Scan(&total, &active, &disabled); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	var spendCount, spendTotal int64
 	if err := app.DB.QueryRow(ctx, "SELECT COUNT(*), COALESCE(SUM(amount),0) FROM spending").
 		Scan(&spendCount, &spendTotal); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	rows, err := app.DB.Query(ctx, "SELECT platform, COUNT(*) FROM integrations WHERE enabled=TRUE GROUP BY platform")
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	byPlatform := []map[string]any{}
@@ -73,7 +73,7 @@ func adminStats(w http.ResponseWriter, r *http.Request, app *App, _ int64) {
 		var n int64
 		if err := rows.Scan(&platform, &n); err != nil {
 			rows.Close()
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		byPlatform = append(byPlatform, map[string]any{"platform": platform, "n": n})
@@ -83,7 +83,7 @@ func adminStats(w http.ResponseWriter, r *http.Request, app *App, _ int64) {
 	rows2, err := app.DB.Query(ctx,
 		"SELECT to_char(created_at,'YYYY-MM-DD') AS day, COUNT(*) FROM users GROUP BY day ORDER BY day DESC LIMIT 30")
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	signups := []map[string]any{}
@@ -92,7 +92,7 @@ func adminStats(w http.ResponseWriter, r *http.Request, app *App, _ int64) {
 		var n int64
 		if err := rows2.Scan(&day, &n); err != nil {
 			rows2.Close()
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		signups = append(signups, map[string]any{"day": day, "n": n})
@@ -128,7 +128,7 @@ func adminListAccounts(w http.ResponseWriter, r *http.Request, app *App, _ int64
 		       (SELECT COUNT(*) FROM members WHERE account_id=u.id) AS member_count
 		FROM users u ORDER BY u.id`)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	defer rows.Close()
@@ -137,7 +137,7 @@ func adminListAccounts(w http.ResponseWriter, r *http.Request, app *App, _ int64
 		var a adminAccountRow
 		if err := rows.Scan(&a.ID, &a.Email, &a.DisplayName, &a.Currency, &a.IsAdmin, &a.IsDisabled, &a.CreatedAt,
 			&a.SpendingCount, &a.IntegrationCount, &a.MemberCount); err != nil {
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		out = append(out, a)
@@ -176,7 +176,7 @@ func adminUpdateAccount(w http.ResponseWriter, r *http.Request, app *App, _ int6
 	params = append(params, uid)
 	q := "UPDATE users SET " + strings.Join(sets, ",") + " WHERE id=$" + strconv.Itoa(n)
 	if _, err := app.DB.Exec(context.Background(), q, params...); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -193,33 +193,8 @@ func adminDeleteAccount(w http.ResponseWriter, r *http.Request, app *App, selfID
 		return
 	}
 	ctx := context.Background()
-	// members/member_points/point_events/member_badges/challenge_completions
-	// cascade from users; user_points does not, so delete it explicitly.
-	tables := []string{"user_points", "spending", "budget_income", "budget_expense", "savings_list", "assets", "asset_target",
-		"accounts", "categories", "income_sources", "integrations", "reminder_schedules",
-		"mandatory_ingredients", "category_keywords"}
-	tx, err := app.DB.Begin(ctx)
-	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer tx.Rollback(ctx)
-	for _, t := range tables {
-		if _, err := tx.Exec(ctx, "DELETE FROM "+t+" WHERE account_id=$1", uid); err != nil {
-			jsonError(w, http.StatusInternalServerError, err.Error())
-			return
-		}
-	}
-	if _, err := tx.Exec(ctx, "DELETE FROM password_resets WHERE user_id=$1", uid); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if _, err := tx.Exec(ctx, "DELETE FROM users WHERE id=$1", uid); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if err := tx.Commit(ctx); err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+	if err := app.deleteHousehold(ctx, uid); err != nil {
+		dbError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

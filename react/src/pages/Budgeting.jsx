@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { api, formatRupiah, MONTHS, MONTH_NAMES } from '../api'
+import { api, formatRupiah, fromIDR, toIDR, moneyCurrency, MONTHS, MONTH_NAMES } from '../api'
 import { useYearMonth } from '../YearContext.jsx'
 import { useApi, useSetup } from '../useApi'
 import { useToast } from '../Toast.jsx'
@@ -21,7 +21,7 @@ function BudgetCell({ value, label, onSave }) {
 
   async function handleBlur(v) {
     const next = Number(v) || 0
-    if (status !== 'error' && next === (Number(value) || 0)) return
+    if (status !== 'error' && next === fromIDR(value)) return
     setStatus('saving')
     try {
       await onSave(next)
@@ -35,7 +35,7 @@ function BudgetCell({ value, label, onSave }) {
 
   return (
     <div className={`budget-cell ${status}`} title={status === 'error' ? `Not saved: ${err}` : undefined}>
-      <MoneyInput value={value ?? ''} onBlur={handleBlur} aria-label={label} aria-invalid={status === 'error'} />
+      <MoneyInput value={value == null ? '' : fromIDR(value)} onBlur={handleBlur} aria-label={label} aria-invalid={status === 'error'} />
       <span className="budget-cell-status" aria-live="polite">
         {status === 'saving' && <span className="spinner" role="img" aria-label="Saving" />}
         {status === 'saved' && <IconCheck width={12} height={12} role="img" aria-label="Saved" />}
@@ -172,22 +172,22 @@ export default function Budgeting() {
   // Both throw on failure so BudgetCell can show the error state.
   async function saveIncome(sourceId, month, amount) {
     try {
-      await api.setBudgetIncome({ year, month, source_id: sourceId, amount })
+      await api.setBudgetIncome({ year, month, source_id: sourceId, amount, ...moneyCurrency() })
     } catch (e) {
       toast.error(`Couldn't save ${MONTH_NAMES[month - 1]} income: ${e.message}`)
       throw e
     }
-    refreshLocal('income', 'source_id', sourceId, month, amount)
+    refreshLocal('income', 'source_id', sourceId, month, toIDR(amount))
   }
 
   async function saveExpense(categoryId, month, amount) {
     try {
-      await api.setBudgetExpense({ year, month, category_id: categoryId, amount })
+      await api.setBudgetExpense({ year, month, category_id: categoryId, amount, ...moneyCurrency() })
     } catch (e) {
       toast.error(`Couldn't save ${MONTH_NAMES[month - 1]} budget: ${e.message}`)
       throw e
     }
-    refreshLocal('expense', 'category_id', categoryId, month, amount)
+    refreshLocal('expense', 'category_id', categoryId, month, toIDR(amount))
   }
 
   const categoriesByMain = useMemo(() => {

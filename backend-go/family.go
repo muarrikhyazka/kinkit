@@ -59,6 +59,13 @@ func alwaysAllowed(method, path string) bool {
 		return true
 	case method == http.MethodPost && path == "/api/me/password":
 		return true
+	case method == http.MethodDelete && path == "/api/me":
+		return true
+	// own sign-in security
+	case method == http.MethodPost && (path == "/api/auth/google" || path == "/api/me/google" || path == "/api/me/sign-out-everywhere" || strings.HasPrefix(path, "/api/me/2fa/")):
+		return true
+	case method == http.MethodDelete && path == "/api/me/google":
+		return true
 	// Everyone may propose a meal and withdraw their own request; deciding
 	// (approve/decline) stays owner/parent only and the handlers re-check.
 	case method == http.MethodPost && path == "/api/meal-plan/proposals":
@@ -127,7 +134,7 @@ func decideRole(role, method, path string) (roleDecision, int64) {
 // (they overwrite or report on the session).
 func sessionOnlyPath(path string) bool {
 	switch path {
-	case "/api/login", "/api/signup", "/api/logout", "/api/me":
+	case "/api/auth/config", "/api/auth/google", "/api/login", "/api/signup", "/api/logout", "/api/me":
 		return true
 	}
 	return false
@@ -151,10 +158,11 @@ func (app *App) memberMiddleware(next http.Handler) http.Handler {
 		ctx := r.Context()
 		var m memberInfo
 		if mid, has := sessionMemberID(r); has {
-			err := app.DB.QueryRow(ctx, "SELECT id, account_id, role FROM members WHERE id=$1 AND account_id=$2", mid, aid).
+			err := app.DB.QueryRow(ctx, "SELECT m.id, m.account_id, m.role FROM members m JOIN users u ON u.id=m.account_id "+
+				"WHERE m.id=$1 AND m.account_id=$2 AND NOT u.is_disabled AND m.session_version=$3", mid, aid, sessionVersion(r)).
 				Scan(&m.ID, &m.AccountID, &m.Role)
 			if err != nil {
-				// member removed (or household deleted): session is dead
+				// member removed, household disabled/deleted or password changed: session is dead
 				if sessionOnlyPath(path) {
 					next.ServeHTTP(w, r)
 					return
@@ -167,10 +175,17 @@ func (app *App) memberMiddleware(next http.Handler) http.Handler {
 			// Pre-family session cookie: act as the household owner and
 			// upgrade the cookie in place.
 			var display *string
-			err := app.DB.QueryRow(ctx, "SELECT id, account_id, role, display_name FROM members WHERE account_id=$1 AND role='owner'", aid).
+			err := app.DB.QueryRow(ctx, "SELECT m.id, m.account_id, m.role, m.display_name FROM members m JOIN users u ON u.id=m.account_id "+
+				"WHERE m.account_id=$1 AND m.role='owner' AND NOT u.is_disabled AND m.session_version=0", aid).
 				Scan(&m.ID, &m.AccountID, &m.Role, &display)
 			if err != nil {
-				m = memberInfo{AccountID: aid, Role: roleOwner}
+				if !sessionOnlyPath(path) {
+					_ = clearSession(w, r)
+					jsonError(w, http.StatusUnauthorized, "session expired, please log in again")
+					return
+				}
+				next.ServeHTTP(w, r)
+				return
 			} else {
 				s := getSession(r)
 				s.Values["member_id"] = m.ID
@@ -212,8 +227,8 @@ func requireMember(w http.ResponseWriter, r *http.Request) (memberInfo, bool) {
 func RegisterFamilyRoutes(r chi.Router, app *App) {
 	r.Get("/family", app.handleGetFamily)
 	r.Patch("/family", app.handleUpdateHousehold)
-	r.Post("/family/members", app.handleCreateMember)
-	r.Patch("/family/members/{id}", app.handleUpdateMember)
+	r.Post("/family/members", app.moneyIn(app.handleCreateMember, "allowance_monthly"))
+	r.Patch("/family/members/{id}", app.moneyIn(app.handleUpdateMember, "allowance_monthly"))
 	r.Delete("/family/members/{id}", app.handleDeleteMember)
 	r.Get("/family/members/{id}/allowance", app.handleMemberAllowance)
 	r.Post("/me/password", app.handleChangeOwnPassword)
@@ -259,7 +274,7 @@ func (app *App) loadHouseholdName(ctx context.Context, aid int64) string {
 }
 
 func (app *App) listFamilyMembers(ctx context.Context, aid, meID int64) ([]familyMember, error) {
-	now := time.Now().UTC()
+	now := app.localNow(ctx, aid)
 	start, end := utcMonthBounds(now)
 	weekStart := localWeekStart(householdToday(ctx, app, aid, now)) // --- chores ---
 	rows, err := app.DB.Query(ctx, `
@@ -309,7 +324,7 @@ func (app *App) handleGetFamily(w http.ResponseWriter, r *http.Request) {
 	}
 	var currency string
 	_ = app.DB.QueryRow(ctx, "SELECT currency FROM users WHERE id=$1", me.AccountID).Scan(&currency)
-	start, _ := utcMonthBounds(time.Now().UTC())
+	start, _ := utcMonthBounds(app.localNow(ctx, me.AccountID))
 	writeJSON(w, http.StatusOK, map[string]any{
 		"household":  map[string]any{"id": me.AccountID, "name": app.loadHouseholdName(ctx, me.AccountID), "currency": currency},
 		"me":         map[string]any{"id": me.ID, "role": me.Role},
@@ -403,7 +418,7 @@ func (app *App) handleCreateMember(w http.ResponseWriter, r *http.Request) {
 		role = roleKid
 	}
 	display := str("display_name")
-	if email == "" || !strings.Contains(email, "@") || len(password) < 8 {
+	if !validEmail(email) || passwordProblem(password) != "" {
 		jsonError(w, http.StatusBadRequest, "valid email and temporary password (8+ chars) required")
 		return
 	}
@@ -519,8 +534,8 @@ func (app *App) handleUpdateMember(w http.ResponseWriter, r *http.Request) {
 	}
 	if v, present := d["password"]; present {
 		p, _ := v.(string)
-		if len(p) < 8 {
-			jsonError(w, http.StatusBadRequest, "password must be 8+ chars")
+		if msg := passwordProblem(p); msg != "" {
+			jsonError(w, http.StatusBadRequest, msg)
 			return
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(p), bcrypt.DefaultCost)
@@ -529,6 +544,13 @@ func (app *App) handleUpdateMember(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		add("password_hash", string(hash))
+		if id != me.ID {
+			sets = append(sets, "session_version=session_version+1")
+			// recovery path for a member who lost their authenticator
+			if me.Role == roleOwner {
+				sets = append(sets, "totp_enabled=FALSE", "totp_secret=NULL")
+			}
+		}
 	}
 	if len(sets) == 0 {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
@@ -637,7 +659,7 @@ func (app *App) handleMemberAllowance(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusForbidden, "you can only see your own allowance")
 		return
 	}
-	st, err := app.memberAllowance(r.Context(), me.AccountID, id, time.Now().UTC())
+	st, err := app.memberAllowance(r.Context(), me.AccountID, id, app.localNow(r.Context(), me.AccountID))
 	if err != nil {
 		jsonError(w, http.StatusNotFound, "member not found")
 		return
@@ -657,8 +679,12 @@ func (app *App) handleChangeOwnPassword(w http.ResponseWriter, r *http.Request) 
 		New     string `json:"new_password"`
 	}
 	_ = decodeJSON(r, &d)
-	if len(d.New) < 8 {
-		jsonError(w, http.StatusBadRequest, "new password must be 8+ chars")
+	if msg := passwordProblem(d.New); msg != "" {
+		jsonError(w, http.StatusBadRequest, "new "+msg)
+		return
+	}
+	if ipRateLimited("pwchange:" + strconv.FormatInt(me.ID, 10)) {
+		jsonError(w, http.StatusTooManyRequests, "too many attempts, try again in a few minutes")
 		return
 	}
 	ctx := r.Context()
@@ -677,6 +703,17 @@ func (app *App) handleChangeOwnPassword(w http.ResponseWriter, r *http.Request) 
 	}
 	if err := app.setMemberPassword(ctx, me.ID, d.New); err != nil {
 		dbError(w, err)
+		return
+	}
+	version, err := app.revokeSessions(ctx, me.ID)
+	if err != nil {
+		dbError(w, err)
+		return
+	}
+	s := getSession(r) // keep this device signed in
+	s.Values["sv"] = version
+	if err := s.Save(r, w); err != nil {
+		jsonError(w, http.StatusInternalServerError, "session error")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})

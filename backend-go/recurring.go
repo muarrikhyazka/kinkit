@@ -196,7 +196,7 @@ func (in *recurringInput) normalize(ctx context.Context, app *App, aid int64) (s
 		in.Frequency = "monthly"
 	}
 	if in.StartDate == "" {
-		in.StartDate = time.Now().UTC().Format(isoDateLayout)
+		in.StartDate = app.localNow(ctx, aid).Format(isoDateLayout)
 	}
 	if start, err = time.Parse(isoDateLayout, in.StartDate); err != nil {
 		return start, nil, fmt.Errorf("invalid start_date (want YYYY-MM-DD)")
@@ -286,7 +286,7 @@ func (app *App) loadRecurring(ctx context.Context, where string, args ...any) ([
 	return out, rows.Err()
 }
 
-// generateRecurring inserts every due occurrence (up to today, UTC) for the
+// generateRecurring inserts every due occurrence (up to the household's today) for the
 // active rules matching aid/ruleID (0 = any) and returns how many spending
 // rows were created. Safe to run concurrently / repeatedly.
 func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today time.Time) (int, error) {
@@ -301,13 +301,14 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		fxRate        *float64
 		rule          recurRule
 		lastGenerated *time.Time
+		tz            string
 	}
 	rows, err := app.DB.Query(ctx,
 		`SELECT r.id, r.account_id, r.description, r.category_id, c.name, r.amount, r.frequency, r.day_of_month, r.weekday,
-		        r.start_date, r.end_date, r.last_generated_date, r.currency, r.original_amount::float8, r.fx_rate::float8
-		   FROM recurring_transactions r LEFT JOIN categories c ON c.id = r.category_id
+		        r.start_date, r.end_date, r.last_generated_date, r.currency, r.original_amount::float8, r.fx_rate::float8, u.timezone
+		   FROM recurring_transactions r JOIN users u ON u.id = r.account_id LEFT JOIN categories c ON c.id = r.category_id
 		  WHERE r.active AND ($1::bigint = 0 OR r.account_id = $1) AND ($2::bigint = 0 OR r.id = $2)
-		    AND (r.last_generated_date IS NULL OR r.last_generated_date < $3)`, aid, ruleID, moneyUTCDate(today))
+		    AND (r.last_generated_date IS NULL OR r.last_generated_date < $3)`, aid, ruleID, moneyUTCDate(today).AddDate(0, 0, 1))
 	if err != nil {
 		return 0, err
 	}
@@ -319,7 +320,7 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		var start time.Time
 		var end *time.Time
 		if err := rows.Scan(&d.id, &d.aid, &d.desc, &d.catID, &d.catName, &d.amount, &freq, &dom, &wd, &start, &end, &d.lastGenerated,
-			&d.currency, &d.origAmount, &d.fxRate); err != nil {
+			&d.currency, &d.origAmount, &d.fxRate, &d.tz); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -331,23 +332,15 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		return 0, err
 	}
 
-	// Foreign-currency rules are re-converted at the current rate, fetched at
-	// most once per pass. Without a rate the rule's stored IDR amount is used.
-	var rates map[string]float64
-	ratesLoaded := false
-	currentRates := func() map[string]float64 {
-		if !ratesLoaded {
-			ratesLoaded = true
-			if fc := fxRatesFn(); fc != nil {
-				rates = fc.Rates
-			}
-		}
-		return rates
-	}
-
+	// Foreign-currency rules are re-converted on posting; without a rate the
+	// rule's stored IDR amount is used.
 	created := 0
 	for _, d := range list {
-		from, to := pendingRecurringRange(d.rule.Start, d.lastGenerated, today)
+		local := today
+		if loc, err := time.LoadLocation(d.tz); err == nil && d.tz != "" {
+			local = wallClock(today, loc)
+		}
+		from, to := pendingRecurringRange(d.rule.Start, d.lastGenerated, local)
 		dates := recurringOccurrences(d.rule, from, to)
 		scanned := to
 		if len(dates) == maxRecurringCatchUp {
@@ -355,9 +348,8 @@ func (app *App) generateRecurring(ctx context.Context, aid, ruleID int64, today 
 		}
 		amount, currency, origAmount, fxRate := d.amount, d.currency, d.origAmount, d.fxRate
 		if d.currency != nil && d.origAmount != nil {
-			if idr, err := convertToIDR(*d.origAmount, *d.currency, currentRates()); err == nil {
-				rate := currentRates()[strings.ToUpper(*d.currency)]
-				amount, fxRate = idr, &rate
+			if idr, _, _, rate, err := app.resolveMoney(ctx, d.aid, *d.origAmount, *d.currency); err == nil && rate != nil {
+				amount, fxRate = idr, rate
 			}
 		}
 		for _, day := range dates {
@@ -404,7 +396,7 @@ func (app *App) handleAddRecurring(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	idr, curCode, origAmount, fxRate, err := resolvePositiveEntryMoney(in.Amount, in.Currency)
+	idr, curCode, origAmount, fxRate, err := app.resolvePositiveMoney(ctx, aid, in.Amount, in.Currency)
 	if err != nil {
 		writeMoneyError(w, err)
 		return
@@ -467,7 +459,7 @@ func (app *App) handleUpdateRecurring(w http.ResponseWriter, r *http.Request) {
 	idr, curCode, origAmount, fxRate := cur.Amount, cur.Currency, cur.OriginalAmount, cur.FxRate
 	_, amountSent := keys["amount"]
 	_, currencySent := keys["currency"]
-	if amountSent || currencySent {
+	if (amountSent || currencySent) && !sameForeign(cur.Currency, cur.OriginalAmount, in.Currency, amountSent, in.Amount) {
 		base := float64(cur.Amount)
 		if cur.OriginalAmount != nil {
 			base = *cur.OriginalAmount
@@ -475,7 +467,7 @@ func (app *App) handleUpdateRecurring(w http.ResponseWriter, r *http.Request) {
 		if amountSent {
 			base = in.Amount
 		}
-		if idr, curCode, origAmount, fxRate, err = resolvePositiveEntryMoney(base, in.Currency); err != nil {
+		if idr, curCode, origAmount, fxRate, err = app.resolvePositiveMoney(ctx, aid, base, in.Currency); err != nil {
 			writeMoneyError(w, err)
 			return
 		}
@@ -489,7 +481,7 @@ func (app *App) handleUpdateRecurring(w http.ResponseWriter, r *http.Request) {
 	// Resuming a paused rule does not backfill the paused period: skip
 	// everything before today.
 	resume := active && !wasActive
-	yesterday := moneyUTCDate(time.Now().UTC()).AddDate(0, 0, -1)
+	yesterday := moneyUTCDate(app.localNow(ctx, aid)).AddDate(0, 0, -1)
 	if _, err := app.DB.Exec(ctx,
 		`UPDATE recurring_transactions SET description=$1, category_id=$2, amount=$3, frequency=$4, day_of_month=$5, weekday=$6,
 		        start_date=$7, end_date=$8, active=$9,

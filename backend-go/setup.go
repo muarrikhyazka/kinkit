@@ -152,11 +152,38 @@ func (app *App) handleUpdateCategory(w http.ResponseWriter, r *http.Request) {
 	}
 	args = append(args, cid, aid)
 	query := fmt.Sprintf("UPDATE categories SET %s WHERE id=$%d AND account_id=$%d", strings.Join(fields, ","), len(args)-1, len(args))
-	if _, err := app.DB.Exec(context.Background(), query, args...); err != nil {
+	ctx := r.Context()
+	tx, err := app.DB.Begin(ctx)
+	if err != nil {
+		dbError(w, err)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var old string
+	if err := tx.QueryRow(ctx, "SELECT name FROM categories WHERE id=$1 AND account_id=$2 FOR UPDATE", cid, aid).Scan(&old); err != nil {
+		jsonError(w, http.StatusNotFound, "not found")
+		return
+	}
+	if _, err := tx.Exec(ctx, query, args...); err != nil {
 		if isUniqueViolation(err) {
 			jsonError(w, http.StatusConflict, "name already used")
 			return
 		}
+		dbError(w, err)
+		return
+	}
+	// spending and learned keywords also store the name
+	if name, _ := d["name"].(string); strings.TrimSpace(name) != "" && strings.TrimSpace(name) != old {
+		if _, err := tx.Exec(ctx, "UPDATE spending SET category_name=$1 WHERE category_id=$2 AND account_id=$3", strings.TrimSpace(name), cid, aid); err != nil {
+			dbError(w, err)
+			return
+		}
+		if _, err := tx.Exec(ctx, "UPDATE category_keywords SET category=$1 WHERE category=$2 AND account_id=$3", strings.TrimSpace(name), old, aid); err != nil {
+			dbError(w, err)
+			return
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
 		dbError(w, err)
 		return
 	}
@@ -188,15 +215,25 @@ func (app *App) handleDeleteCategory(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "category in use", "spending_count": spendingCount, "budget_count": budgetCount})
 		return
 	}
-	if _, err := app.DB.Exec(ctx, "UPDATE spending SET category_id=NULL WHERE category_id=$1 AND account_id=$2", cid, aid); err != nil {
+	tx, err := app.DB.Begin(ctx)
+	if err != nil {
 		dbError(w, err)
 		return
 	}
-	if _, err := app.DB.Exec(ctx, "DELETE FROM budget_expense WHERE category_id=$1 AND account_id=$2", cid, aid); err != nil {
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "UPDATE spending SET category_id=NULL WHERE category_id=$1 AND account_id=$2", cid, aid); err != nil {
 		dbError(w, err)
 		return
 	}
-	if _, err := app.DB.Exec(ctx, "DELETE FROM categories WHERE id=$1 AND account_id=$2", cid, aid); err != nil {
+	if _, err := tx.Exec(ctx, "DELETE FROM budget_expense WHERE category_id=$1 AND account_id=$2", cid, aid); err != nil {
+		dbError(w, err)
+		return
+	}
+	if _, err := tx.Exec(ctx, "DELETE FROM categories WHERE id=$1 AND account_id=$2", cid, aid); err != nil {
+		dbError(w, err)
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
 		dbError(w, err)
 		return
 	}

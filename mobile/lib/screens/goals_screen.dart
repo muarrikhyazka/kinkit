@@ -6,7 +6,6 @@ import '../state/data_providers.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../util/dates.dart';
-import '../util/money.dart';
 import '../widgets/amount_field.dart';
 import '../widgets/async_view.dart';
 import '../widgets/mascot.dart';
@@ -20,10 +19,11 @@ class GoalsScreen extends ConsumerWidget {
   const GoalsScreen({super.key, this.embedded = false});
 
   Future<void> _contribute(BuildContext context, WidgetRef ref, Goal g) async {
+    final money = ref.read(moneyProvider);
     final ctrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
     var withdraw = false;
-    final amount = await showDialog<int>(
+    final amount = await showDialog<num>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
@@ -42,7 +42,7 @@ class GoalsScreen extends ConsumerWidget {
                   onSelectionChanged: (s) => setState(() => withdraw = s.first),
                 ),
                 const SizedBox(height: 12),
-                AmountField(controller: ctrl, autofocus: true),
+                AmountField(controller: ctrl, autofocus: true, currency: money.inputCurrency),
               ],
             ),
           ),
@@ -51,7 +51,7 @@ class GoalsScreen extends ConsumerWidget {
             FilledButton(
               onPressed: () {
                 if (!(formKey.currentState?.validate() ?? false)) return;
-                final v = parseAmount(ctrl.text)!;
+                final v = money.parseInput(ctrl.text)!;
                 Navigator.pop(ctx, withdraw ? -v : v);
               },
               child: const Text('Save'),
@@ -62,10 +62,10 @@ class GoalsScreen extends ConsumerWidget {
     );
     if (amount == null) return;
     try {
-      await ref.read(apiProvider).contributeGoal(g.id, amount);
+      await ref.read(apiProvider).contributeGoal(g.id, amount, currency: money.sendCurrency);
       ref.invalidate(goalsProvider);
       if (context.mounted) {
-        showSnack(context, amount > 0 ? 'Added ${MoneyFormatter.idr(amount)}' : 'Withdrew ${MoneyFormatter.idr(-amount)}');
+        showSnack(context, amount > 0 ? 'Added ${money.formatTyped(amount)}' : 'Withdrew ${money.formatTyped(-amount)}');
       }
     } catch (e) {
       if (context.mounted) showSnack(context, 'Could not save: $e', error: true);
@@ -245,7 +245,8 @@ class _NewGoalSheetState extends ConsumerState<_NewGoalSheet> {
     try {
       await ref.read(apiProvider).addGoal(
             name: _name.text.trim(),
-            targetAmount: parseAmount(_target.text)!,
+            targetAmount: ref.read(moneyProvider).parseInput(_target.text)!,
+            currency: ref.read(moneyProvider).sendCurrency,
             targetDate: _date == null ? null : isoDate(_date!),
           );
       if (mounted) Navigator.pop(context, true);
@@ -281,7 +282,7 @@ class _NewGoalSheetState extends ConsumerState<_NewGoalSheet> {
                 validator: (v) => (v ?? '').trim().isEmpty ? 'Enter a name' : null,
               ),
               const SizedBox(height: 12),
-              AmountField(controller: _target, label: 'Target amount (Rp)'),
+              AmountField(controller: _target, label: 'Target amount', currency: ref.watch(moneyProvider).inputCurrency),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 icon: const Icon(Icons.event),

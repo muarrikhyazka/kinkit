@@ -6,7 +6,9 @@
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
+    <!-- allowBackup off: the TV token and cached household figures stay on this device. -->
     <application
+        android:allowBackup="false"
         android:name="${applicationName}"
         android:label="Kinkit TV"
         android:icon="@drawable/ic_launcher"

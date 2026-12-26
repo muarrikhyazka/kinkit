@@ -120,6 +120,8 @@
       server = normalizeServer(tRaw);
     }
     if (!server) return { error: 'Enter the server address (or paste the full TV link).' };
+    var su = parseLoose(server);
+    if (su.scheme === 'http' && !looksLocal(su.host)) return { error: 'Use https:// for this server. Plain http is only for a home network.' };
     if (!token) return { error: 'Enter the TV token (or paste the full TV link).' };
     if (token.length > 200 || !/^[A-Za-z0-9_\-.~]+$/.test(token)) return { error: 'That token does not look right. Check for typos.' };
     return { server: server, token: token };
@@ -138,9 +140,10 @@
     var name = typeof json.display_name === 'string' ? json.display_name.replace(/^\s+|\s+$/g, '') : '';
     var family = typeof json.household_name === 'string' ? json.household_name.replace(/^\s+|\s+$/g, '') : '';
     var d = {
-      year: y > 0 ? y : now.getUTCFullYear(),
-      month: m >= 1 && m <= 12 ? m : now.getUTCMonth() + 1,
+      year: y > 0 ? y : now.getFullYear(),
+      month: m >= 1 && m <= 12 ? m : now.getMonth() + 1,
       currency: cur,
+      fxRate: typeof json.fx_rate === 'number' && json.fx_rate > 0 ? json.fx_rate : null, // pinned household rate
       displayName: name || null,
       householdName: family || null,
       report: {
@@ -504,14 +507,14 @@
         state.updatedAt = new Date();
         state.offline = false;
         lsSet(LS.cache, JSON.stringify(json)); lsSet(LS.cacheAt, String(state.updatedAt.getTime()));
-        maybeFetchFx(cfg, state.data.currency);
+        maybeFetchFx(cfg, state.data.currency, state.data.fxRate);
       }
       if (state.screen === 'viewer') renderViewer();
     });
   }
-  function maybeFetchFx(cfg, currency) {
+  function maybeFetchFx(cfg, currency, pinned) {
     money.code = currency;
-    if (currency === 'IDR' || Date.now() - state.fxAt < 6 * 3600 * 1000) return;
+    if (pinned || currency === 'IDR' || Date.now() - state.fxAt < 6 * 3600 * 1000) return;
     getJSON(fxUrl(cfg), function (err, status, json) {
       if (err || status !== 200 || !json || !json.rates) return;
       var rates = {};
@@ -567,6 +570,7 @@
       return;
     }
     money.code = d.currency;
+    if (d.fxRate) money.rates[d.currency] = d.fxRate;
     $('v-name').textContent = d.householdName || d.displayName || '';
     $('v-month').textContent = MONTHS_LONG[d.month - 1] + ' ' + d.year;
 

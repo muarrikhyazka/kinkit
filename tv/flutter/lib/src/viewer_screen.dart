@@ -119,6 +119,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
     _loading = true;
     try {
       final (data, raw) = await widget.api.fetchData(widget.config);
+      // Unpaired or re-paired while loading: don't write the old household back to disk.
+      if (!mounted) return;
       final at = DateTime.now();
       await widget.store.saveCache(raw, at);
       if (!mounted) return;
@@ -128,7 +130,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
         _offline = false;
         _offlineReason = null;
       });
-      await _maybeFetchRates(data.currency);
+      if (data.fxRate == null) await _maybeFetchRates(data.currency);
     } on TvApiException catch (e) {
       if (!mounted) return;
       if (e.kind == TvErrorKind.unauthorized) {
@@ -330,7 +332,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
   }
 
   Widget _dashboard(TvData d) {
-    final money = Money(currency: d.currency, rates: _rates);
+    final money = Money(currency: d.currency, rates: d.fxRate == null ? _rates : {d.currency: d.fxRate!});
     final pages = _pages(d, money);
     _pageCount = pages.length;
     final int page = _page < pages.length ? _page : 0;

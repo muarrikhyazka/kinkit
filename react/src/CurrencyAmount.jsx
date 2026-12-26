@@ -1,5 +1,6 @@
 import MoneyInput from './MoneyInput.jsx'
 import { currencyOptions, formatOriginal, getCurrency } from './api'
+import { parseLooseAmount } from './receiptOcr.js'
 
 export const IDR = 'IDR'
 
@@ -12,7 +13,8 @@ export const isForeign = row => !!row?.currency && row.currency !== IDR
 
 /** "$12.50" for a row logged in a foreign currency, otherwise null. */
 export function originalLabel(row) {
-  return isForeign(row) && row.original_amount != null ? formatOriginal(row.original_amount, row.currency) : null
+  // in the household currency the main figure already says it
+  return isForeign(row) && row.currency !== getCurrency() && row.original_amount != null ? formatOriginal(row.original_amount, row.currency) : null
 }
 
 /** Form fields for editing a row: foreign rows prefill their original amount, older rows stay raw IDR. */
@@ -22,12 +24,10 @@ export function editFields(row) {
     : { currency: IDR, amount: row.amount }
 }
 
-// "12,50" and "1,234.50" both read as decimals; IDR keeps the whole-number rule.
+// "12,50", "1,000", "1.234,56" and "1,234.50" read as expected (same rules as the CSV importer).
 function parseDecimal(raw) {
-  let t = String(raw).trim().replace(/\s/g, '')
-  if (t.includes(',') && t.includes('.')) t = t.replace(/,/g, '')
-  else t = t.replace(',', '.')
-  return Number(t)
+  const t = String(raw).trim()
+  return /^[\d.,\s]+$/.test(t) ? parseLooseAmount(t) : NaN
 }
 
 /** Amount to send: a whole number for IDR, up to 2 decimals for a foreign currency. */
@@ -72,7 +72,7 @@ export function AmountField({ currency, amount, onChange, ...inputProps }) {
         <input type="text" inputMode="decimal" autoComplete="off" value={amount}
           onChange={e => onChange({ amount: e.target.value })} {...inputProps} />
       ) : (
-        <MoneyInput value={amount} onChange={v => onChange({ amount: v })} {...inputProps} />
+        <MoneyInput idr value={amount} onChange={v => onChange({ amount: v })} {...inputProps} />
       )}
     </span>
   )

@@ -4,6 +4,7 @@ import { useAuth } from '../AuthContext.jsx'
 import { useToast } from '../Toast.jsx'
 import PageHeader from '../PageHeader.jsx'
 import { RoleBadge } from './Members.jsx'
+import AccountSecurity from './AccountSecurity.jsx'
 
 function ChangePassword() {
   const toast = useToast()
@@ -44,7 +45,7 @@ function ChangePassword() {
   )
 }
 
-/** Settings › Your account: who you are signed in as, and your own password. Every role can open it. */
+/** Settings › Your account: who you are signed in as, and your sign-in security. Every role can open it. */
 export default function Account() {
   const { user } = useAuth()
   return (
@@ -55,10 +56,13 @@ export default function Account() {
           Signed in as <strong>{user?.display_name}</strong> ({user?.username}){user?.role && <> · <RoleBadge role={user.role} /></>}
         </p>
       </div>
-      <div className="card">
-        <h2>Change password</h2>
-        <ChangePassword />
-      </div>
+      {user?.has_password !== false && (
+        <div className="card">
+          <h2>Change password</h2>
+          <ChangePassword />
+        </div>
+      )}
+      {user && <AccountSecurity />}
     </div>
   )
 }

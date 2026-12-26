@@ -41,7 +41,7 @@ type incomeEntryInput struct {
 func (in *incomeEntryInput) normalize(ctx context.Context, app *App, aid int64) (time.Time, error) {
 	in.Description = strings.TrimSpace(in.Description)
 	if in.TxDate == "" {
-		in.TxDate = time.Now().UTC().Format(isoDateLayout)
+		in.TxDate = app.localNow(ctx, aid).Format(isoDateLayout)
 	}
 	d, err := time.Parse(isoDateLayout, in.TxDate)
 	if err != nil {
@@ -101,7 +101,7 @@ func (app *App) handleListIncome(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	now := time.Now().UTC()
+	now := app.localNow(r.Context(), aid)
 	year := queryIntDefault(r, "year", now.Year())
 	month := queryIntDefault(r, "month", int(now.Month()))
 	if r.URL.Query().Get("year") != "" && r.URL.Query().Get("month") == "" {
@@ -165,7 +165,7 @@ func (app *App) handleAddIncome(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	idr, curCode, origAmount, fxRate, err := resolvePositiveEntryMoney(in.Amount, in.Currency)
+	idr, curCode, origAmount, fxRate, err := app.resolvePositiveMoney(ctx, aid, in.Amount, in.Currency)
 	if err != nil {
 		writeMoneyError(w, err)
 		return
@@ -226,7 +226,7 @@ func (app *App) handleUpdateIncome(w http.ResponseWriter, r *http.Request) {
 	idr, curCode, origAmount, fxRate := cur.Amount, cur.Currency, cur.OriginalAmount, cur.FxRate
 	_, amountSent := keys["amount"]
 	_, currencySent := keys["currency"]
-	if amountSent || currencySent {
+	if (amountSent || currencySent) && !sameForeign(cur.Currency, cur.OriginalAmount, in.Currency, amountSent, in.Amount) {
 		base := float64(cur.Amount)
 		if cur.OriginalAmount != nil {
 			base = *cur.OriginalAmount
@@ -234,7 +234,7 @@ func (app *App) handleUpdateIncome(w http.ResponseWriter, r *http.Request) {
 		if amountSent {
 			base = in.Amount
 		}
-		if idr, curCode, origAmount, fxRate, err = resolvePositiveEntryMoney(base, in.Currency); err != nil {
+		if idr, curCode, origAmount, fxRate, err = app.resolvePositiveMoney(ctx, aid, base, in.Currency); err != nil {
 			writeMoneyError(w, err)
 			return
 		}

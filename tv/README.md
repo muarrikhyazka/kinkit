@@ -150,9 +150,10 @@ No cookies and no custom headers; the token goes in the query string. `401` mean
 
 ```jsonc
 {
-  "year": 2026,                    // int, current UTC year
-  "month": 11,                     // int 1-12, current UTC month
+  "year": 2026,                    // int, current year in the household time zone
+  "month": 11,                     // int 1-12, current month in the household time zone
   "currency": "IDR",               // account display currency (IDR, USD, EUR, GBP, SGD, MYR, JPY, AUD, INR)
+  "fx_rate": 1,                    // number, currency per 1 IDR, pinned for the household (absent if unknown)
   "display_name": "John Smith",    // string or null. Owner's name; header fallback when household_name is ""
   "household_name": "The Smiths",  // string, family name (default "<Name>'s Family"). Shown next to the logo
   "board": null,                   // widget board this link shows, or null = the classic month summary:
@@ -187,11 +188,12 @@ No cookies and no custom headers; the token goes in the query string. `401` mean
 
 Derived on the client: **Spent** = sum of `realization` across categories; **Budget remaining** = `budgeted_expenses - Spent`; the budget pages show categories with `allocation > 0 || realization > 0`, most-used-of-budget first; the top-5 expenses are sorted by `realization`.
 
-Money: every amount is in **IDR**. Like the web app (`react/src/api.js` `formatRupiah`), the TV apps convert to `currency` using the public, read-only `GET /api/fx-rates` (`{"base":"IDR","rates":{"USD":0.000061,...}}`, no session, no account data), cached for 6 hours. Without a rate they show IDR rather than a wrong number. The amounts the TV shows are the converted household-currency totals; the TV apps ignore the per-entry currency on each spending, income or recurring entry, and `/api/tv/data` fields are unchanged.
+Money: every amount is in **IDR**. Like the web app (`react/src/api.js` `formatRupiah`), the TV apps convert to `currency` with the household's pinned `fx_rate` from `/api/tv/data`; without it (older server) they use the public, read-only `GET /api/fx-rates` (`{"base":"IDR","rates":{"USD":0.000061,...}}`, no session, no account data), cached for 6 hours. Without a rate they show IDR rather than a wrong number. The amounts the TV shows are the converted household-currency totals; the TV apps ignore the per-entry currency on each spending, income or recurring entry, and `/api/tv/data` adds only `fx_rate` for this.
 
 ## 6. Backend notes
 
 - **CORS:** `GET /api/tv/data` and `GET /api/fx-rates` (only those) send `Access-Control-Allow-Origin: *` (`publicCORS` in `backend-go/tvshare.go`), so the web build works from any origin, including `file://` in packaged Tizen/webOS apps. No credentials are allowed; the token is in the URL and the apps send only simple GETs, so no preflight is needed.
 - **Default server:** build with `--dart-define=KINKIT_SERVER=https://your-server` (Flutter) or set `<html data-default-server="https://your-server">` in `tv/web/index.html` to pre-fill the server field on first pairing.
 - **Signing (Flutter):** `android/key.properties` (storeFile, storePassword, keyAlias, keyPassword) switches release builds from the debug key to your keystore. Keep the same keystore so new APKs install as updates.
+- **Plain http:** both viewers only pair over `http://` with a home-network host (IP address, `localhost`, `.local`/`.lan`/`.home`, single-label name). Public hosts need `https://`.
 - **Mixed content:** an https-hosted web build can't call an http-only server. Use https, or host the web build on http too.

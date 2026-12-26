@@ -38,21 +38,21 @@ const PLATFORM_META = {
   telegram: {
     label: 'Telegram', Icon: IconTelegram,
     tokenLabel: 'Bot token from @BotFather',
-    chatLabel: 'Allowed chat/channel ID (optional, leave blank to allow any)', chatPlaceholder: 'e.g. -1001234567890',
+    chatLabel: 'Allowed chat/channel ID', chatPlaceholder: 'e.g. -1001234567890',
     steps: [
       <>Open <strong>@BotFather</strong> in Telegram, send <code>/newbot</code> and copy the bot token it gives you.</>,
       <>Add the bot to your family group (or just message it), then paste the token here.</>,
-      <>Optional: put the group's chat ID above so the bot only answers there. In groups, turn off the bot's privacy mode if you want plain messages like "50k lunch" logged.</>,
+      <>Send <code>/help</code> in that chat: until a chat ID is saved the bot replies with the ID to enter and does nothing else with your data. Put it in the chat ID field above. In groups, turn off the bot's privacy mode if you want plain messages like "50k lunch" logged.</>,
     ],
   },
   discord: {
     label: 'Discord', Icon: IconDiscord,
     tokenLabel: 'Bot token from the Discord Developer Portal',
-    chatLabel: 'Allowed chat/channel ID (optional, leave blank to allow any)', chatPlaceholder: 'e.g. 123456789012345678',
+    chatLabel: 'Allowed chat/channel ID', chatPlaceholder: 'e.g. 123456789012345678',
     steps: [
       <>Create an application at <strong>discord.com/developers</strong>, add a Bot and copy its token.</>,
       <>Under Bot, enable the <strong>Message Content Intent</strong>, then invite the bot to your server with the <code>bot</code> scope.</>,
-      <>Optional: paste the channel ID above so the bot only answers in that channel.</>,
+      <>Paste the channel ID above. Until it is saved the bot only answers <code>/help</code>, <code>/link</code> and <code>/about</code>.</>,
     ],
   },
   slack: {

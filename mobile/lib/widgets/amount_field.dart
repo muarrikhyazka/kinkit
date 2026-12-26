@@ -55,7 +55,7 @@ class _AmountFieldState extends State<AmountField> {
     final v = _parse(text);
     final String? helper;
     if (text.isEmpty) {
-      helper = _foreign ? 'Converted to IDR when saved' : 'Tip: 25k or 1.5m';
+      helper = _foreign ? 'Decimals are fine, like 12.50' : 'Tip: 25k or 1.5m';
     } else if (v == null) {
       helper = null;
     } else {

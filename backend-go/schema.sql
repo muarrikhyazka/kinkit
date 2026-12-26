@@ -780,3 +780,52 @@ ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS currency TEXT;
 ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS original_amount NUMERIC;
 ALTER TABLE recurring_transactions ADD COLUMN IF NOT EXISTS fx_rate NUMERIC;
 -- === end per-entry multicurrency ===
+
+-- security: bumped on password change to invalidate existing sessions
+ALTER TABLE members ADD COLUMN IF NOT EXISTS session_version INT NOT NULL DEFAULT 0;
+
+-- household display rate (units of users.currency per 1 IDR)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS fx_rate DOUBLE PRECISION;
+CREATE INDEX IF NOT EXISTS idx_spending_account_date ON spending (account_id, tx_date);
+
+-- === bills and debts ===
+CREATE TABLE IF NOT EXISTS bills (
+    id BIGSERIAL PRIMARY KEY,
+    account_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'bill' CHECK (kind IN ('bill','debt','loan')), -- loan = money owed to the household
+    amount BIGINT NOT NULL CHECK (amount > 0),          -- whole IDR; per month when repeat_monthly
+    paid_amount BIGINT NOT NULL DEFAULT 0,              -- toward the current due date
+    due_date DATE,
+    due_day INTEGER CHECK (due_day BETWEEN 1 AND 31),   -- keeps "the 31st" across short months
+    repeat_monthly BOOLEAN NOT NULL DEFAULT FALSE,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bills_account_idx ON bills(account_id, due_date);
+CREATE TABLE IF NOT EXISTS bill_payments (
+    id BIGSERIAL PRIMARY KEY,
+    account_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    bill_id BIGINT NOT NULL REFERENCES bills(id) ON DELETE CASCADE,
+    member_id BIGINT REFERENCES members(id) ON DELETE SET NULL,
+    amount BIGINT NOT NULL CHECK (amount > 0),
+    paid_on DATE NOT NULL,
+    prev_paid_amount BIGINT NOT NULL DEFAULT 0, -- for undo
+    prev_due_date DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS bill_payments_bill_idx ON bill_payments(bill_id, id);
+
+-- === two-step sign-in and Google sign-in ===
+ALTER TABLE members ADD COLUMN IF NOT EXISTS totp_secret TEXT;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE members ADD COLUMN IF NOT EXISTS totp_last_step BIGINT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS member_recovery_codes (
+    member_id BIGINT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    PRIMARY KEY (member_id, code_hash)
+);
+ALTER TABLE members ADD COLUMN IF NOT EXISTS google_sub TEXT UNIQUE;
+UPDATE members m SET google_sub = u.google_sub FROM users u
+WHERE u.id = m.account_id AND m.role = 'owner' AND m.google_sub IS NULL AND u.google_sub IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM members x WHERE x.google_sub = u.google_sub);

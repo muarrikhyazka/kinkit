@@ -51,7 +51,7 @@ export function Content() {
       ]} />
 
       <H2>Period and filters</H2>
-      <p>Pages that depend on a period show a stepper in the page header: <strong>‹ Nov 2026 ›</strong>. Use the arrows to go back or forward a month (or a year on Budget), or click the label to jump to any month or year. Dates are in UTC.</p>
+      <p>Pages that depend on a period show a stepper in the page header: <strong>‹ Nov 2026 ›</strong>. Use the arrows to go back or forward a month (or a year on Budget), or click the label to jump to any month or year. The current month follows your household time zone.</p>
       <p><strong>Hide large</strong> leaves out big one-off transactions so they do not distort your charts: choose &ldquo;Only up to 10 million&rdquo; or &ldquo;Only up to 100 million&rdquo; to include only transactions up to that amount.</p>
 
       <H2>Deleting and undo</H2>

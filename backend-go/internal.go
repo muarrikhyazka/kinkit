@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -18,7 +19,7 @@ func RegisterInternalRoutes(r chi.Router, app *App) {
 // serviceAuth checks X-Service-Token against app.Cfg.ServiceToken.
 func serviceAuth(app *App, h func(http.ResponseWriter, *http.Request, *App)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if app.Cfg.ServiceToken == "" || r.Header.Get("X-Service-Token") != app.Cfg.ServiceToken {
+		if app.Cfg.ServiceToken == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Service-Token")), []byte(app.Cfg.ServiceToken)) != 1 {
 			jsonError(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -34,7 +35,8 @@ func serviceAuth(app *App, h func(http.ResponseWriter, *http.Request, *App)) htt
 // contract bots/telegram_bot.py and bots/discord_bot.py parse directly.
 func internalListIntegrations(w http.ResponseWriter, r *http.Request, app *App) {
 	q := "SELECT account_id, platform, bot_token, platform_token, chat_id, extra FROM integrations " +
-		"WHERE enabled=TRUE AND platform_token IS NOT NULL AND platform_token != ''"
+		"WHERE enabled=TRUE AND platform_token IS NOT NULL AND platform_token != '' " +
+		"AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id=account_id AND u.is_disabled)"
 	var args []any
 	if platform := r.URL.Query().Get("platform"); platform != "" {
 		q += " AND platform=$1"
@@ -42,7 +44,7 @@ func internalListIntegrations(w http.ResponseWriter, r *http.Request, app *App) 
 	}
 	rows, err := app.DB.Query(context.Background(), q, args...)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, err.Error())
+		dbError(w, err)
 		return
 	}
 	defer rows.Close()
@@ -52,7 +54,7 @@ func internalListIntegrations(w http.ResponseWriter, r *http.Request, app *App) 
 		var platform, botToken string
 		var platformToken, chatID, extra *string
 		if err := rows.Scan(&accountID, &platform, &botToken, &platformToken, &chatID, &extra); err != nil {
-			jsonError(w, http.StatusInternalServerError, err.Error())
+			dbError(w, err)
 			return
 		}
 		out = append(out, map[string]any{

@@ -112,6 +112,7 @@ type importOptions struct {
 	Mapping      map[string]int `json:"mapping"`    // field -> column index; overrides the preset
 	DateOrder    string         `json:"date_order"` // dmy | mdy | ymd (default from preset)
 	Decimal      string         `json:"decimal"`    // "." | "," | "" auto
+	Currency     string         `json:"currency"`   // currency of the file's amounts; empty = IDR
 	DefaultYear  int            `json:"default_year"`
 	NegativeOnly *bool          `json:"negative_is_expense"` // single amount column: nil = auto
 }
@@ -127,6 +128,8 @@ type parsedRow struct {
 	Status         string `json:"status"` // ok | skip | error | duplicate
 	Reason         string `json:"reason,omitempty"`
 	ClientID       string `json:"client_id,omitempty"`
+
+	typed float64 // unrounded amount as written in the file
 }
 
 type parseResult struct {
@@ -288,6 +291,12 @@ var amountJunk = regexp.MustCompile(`(?i)(rp\.?|idr|usd|eur|sgd|myr|[$€£¥₹
 // Returns the absolute value rounded to whole units and whether it is
 // negative / a debit (money out per the DB/CR suffix or sign).
 func parseAmount(s, decimal string) (abs int64, negative bool, ok bool) {
+	f, negative, ok := parseDecimalAmount(s, decimal)
+	return int64(math.Round(f)), negative, ok
+}
+
+// parseDecimalAmount is parseAmount without the rounding.
+func parseDecimalAmount(s, decimal string) (abs float64, negative bool, ok bool) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0, false, false
@@ -326,7 +335,7 @@ func parseAmount(s, decimal string) (abs int64, negative bool, ok bool) {
 	if err != nil {
 		return 0, false, false
 	}
-	return int64(math.Round(f)), negative, true
+	return f, negative, true
 }
 
 // normalizeNumber turns a grouped number into "1234.56" form.
@@ -554,13 +563,13 @@ func parseImport(data []byte, opt importOptions) (*parseResult, error) {
 		}
 		pr.TxDate = d
 
-		var amount int64
+		var amount float64
 		var out bool
 		switch {
 		case m.Debit >= 0:
-			if a, _, ok := parseAmount(cell(rec, m.Debit), decimal); ok && a != 0 {
+			if a, _, ok := parseDecimalAmount(cell(rec, m.Debit), decimal); ok && a != 0 {
 				amount, out = a, true
-			} else if a, _, ok := parseAmount(cell(rec, m.Credit), decimal); ok && a != 0 {
+			} else if a, _, ok := parseDecimalAmount(cell(rec, m.Credit), decimal); ok && a != 0 {
 				amount, out = a, false
 			} else {
 				pr.Status, pr.Reason = "error", "no debit or credit amount"
@@ -569,7 +578,7 @@ func parseImport(data []byte, opt importOptions) (*parseResult, error) {
 			}
 		default:
 			raw := cell(rec, m.Amount)
-			a, neg, ok := parseAmount(raw, decimal)
+			a, neg, ok := parseDecimalAmount(raw, decimal)
 			if !ok {
 				pr.Status, pr.Reason = "error", fmt.Sprintf("could not read amount %q", raw)
 				res.Rows = append(res.Rows, pr)
@@ -588,7 +597,7 @@ func parseImport(data []byte, opt importOptions) (*parseResult, error) {
 				out = true
 			}
 		}
-		pr.Amount = amount
+		pr.typed, pr.Amount = amount, int64(math.Round(amount))
 		if !out {
 			pr.Status, pr.Reason = "skip", "money in (credit/income), not imported as spending"
 		} else if amount <= 0 {

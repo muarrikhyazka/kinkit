@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"net/http"
 	"os"
@@ -72,7 +73,7 @@ func getFxRates() *fxCache {
 	var data struct {
 		Rates map[string]float64 `json:"rates"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&data); err != nil || resp.StatusCode != http.StatusOK || len(data.Rates) == 0 {
 		return cached
 	}
 	fetchedAt := now
@@ -122,6 +123,16 @@ func convertToIDR(amount float64, currency string, rates map[string]float64) (in
 // amount to store. For a foreign currency it also returns the code, the typed
 // amount and the rate used; for IDR those are nil, so the row keeps NULLs.
 func resolveEntryMoney(amount float64, currency string) (idr int64, cur *string, orig *float64, rate *float64, err error) {
+	var rates map[string]float64
+	if code := strings.ToUpper(strings.TrimSpace(currency)); code != "" && code != "IDR" && amount > 0 {
+		if fc := fxRatesFn(); fc != nil {
+			rates = fc.Rates
+		}
+	}
+	return resolveEntryMoneyRates(amount, currency, rates)
+}
+
+func resolveEntryMoneyRates(amount float64, currency string, rates map[string]float64) (idr int64, cur *string, orig *float64, rate *float64, err error) {
 	if math.IsNaN(amount) || math.IsInf(amount, 0) {
 		return 0, nil, nil, nil, errAmountNotPositive
 	}
@@ -134,10 +145,6 @@ func resolveEntryMoney(amount float64, currency string) (idr int64, cur *string,
 	if amount <= 0 {
 		return 0, nil, nil, nil, errAmountNotPositive
 	}
-	var rates map[string]float64
-	if fc := fxRatesFn(); fc != nil {
-		rates = fc.Rates
-	}
 	idr, err = convertToIDR(amount, code, rates)
 	if err != nil {
 		return 0, nil, nil, nil, err
@@ -147,16 +154,6 @@ func resolveEntryMoney(amount float64, currency string) (idr int64, cur *string,
 	}
 	r := rates[code]
 	return idr, &code, &amount, &r, nil
-}
-
-// resolvePositiveEntryMoney is resolveEntryMoney for entries that must be
-// positive in every currency (income, recurring rules).
-func resolvePositiveEntryMoney(amount float64, currency string) (idr int64, cur *string, orig *float64, rate *float64, err error) {
-	idr, cur, orig, rate, err = resolveEntryMoney(amount, currency)
-	if err == nil && idr <= 0 {
-		err = errAmountNotPositive
-	}
-	return
 }
 
 // writeMoneyError maps resolveEntryMoney / convertToIDR errors to HTTP replies.

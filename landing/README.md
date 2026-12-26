@@ -6,12 +6,15 @@ The static marketing site for Kinkit. It is plain HTML, CSS and JS, with no buil
 landing/
 ├── index.html          # all sections; the copy is English only and lives here
 ├── privacy.html        # plain description of what the app does with data (facts from the code)
+├── terms.html          # DRAFT terms; owner must fill the "To be completed" parts
 ├── styles.css          # layout, light/dark via prefers-color-scheme, reduced motion
 ├── main.js             # app links (APP_URL), menu, scroll reveal, Kiki motion, FAQ (no copy lives here)
 └── assets/
     ├── mockups.css     # CSS-built phone / laptop / TV mockups of the web app (white sidebar with a purple current-page marker, calm cards)
     ├── favicon.svg     # canonical logo (copy of brand/kinkit-logo.svg); same artwork as the inline favicon and #logo sprite in index.html
-    └── og-image.svg    # 1200x630 social card
+    ├── og-image.svg    # 1200x630 social card (source)
+    ├── og-image.png    # render of it, used by og:image
+    └── apple-touch-icon.png  # 180px render of favicon.svg
 ```
 
 ## Design
@@ -56,11 +59,11 @@ var APP_PATHS = { signup: '/login', login: '/login', docs: '/docs' };
 
 > The React app currently shows sign-up as a toggle on `/login`, and there is no `/signup` route (unknown paths redirect to `/`, then to `/login`). Either add a `/signup` route that opens the form in sign-up mode, or set `APP_PATHS.signup = '/login'`.
 
-Also update the `canonical`, `og:url` and `og:image` URLs in `index.html` (currently `https://kinkit.app/`). Some social networks ignore SVG `og:image`. If previews are blank, export `assets/og-image.svg` to a PNG.
+Also update the `canonical`, `og:url` and `og:image` URLs in `index.html` (currently `https://kinkit.app/`). Re-export `assets/og-image.png` whenever the SVG changes.
 
 **There is no pricing section.** The app gates no feature by plan, so the page only says "Free to sign up". Add a pricing section back only once real plans exist in the code.
 
-**Privacy page:** `privacy.html` must stay a description of what the code does. It still needs a real contact address for privacy questions and deletion requests (see the `TODO(owner)` comment); until then it says so openly. The page deliberately has no invented address. There is also no Terms page yet: add one only once the owner supplies real terms.
+**Privacy page:** `privacy.html` must stay a description of what the code does. It still needs a real contact address for privacy questions and deletion requests (see the `TODO(owner)` comment); until then it says so openly. The page deliberately has no invented address. `terms.html` is a draft (marked so on the page, `noindex`): the owner still has to supply the operator name, contact address, governing law and liability wording, and have it reviewed. Then remove the draft labels.
 
 ## Deploy
 
@@ -147,7 +150,8 @@ The page should only claim what the code does. When a feature changes, find its 
 | Works offline: queue, sync, rejected entries listed | `react/src/OfflineContext.jsx` |
 | TV / car display links: no login, refresh every minute, revocable | `react/src/pages/TVView.jsx` (`REFRESH_MS = 60_000`), `react/src/TVTokens.jsx`, `backend-go/tvshare.go` |
 | Telegram, Discord, Slack & Matrix bots: "50k lunch", keyword categories, `/recent` (`!recent` on Discord), bring your own bot (Matrix also needs a homeserver URL); budget alerts and reminders go to all four | `bots/telegram_bot.py`, `bots/discord_bot.py`, `bots/slack_bot.py`, `bots/matrix_bot.py`, `backend-go/bot.go`, `backend-go/integrations.go`, `backend-go/chat_slack_matrix.go`, `react/src/pages/Integrations.jsx` |
-| Privacy page facts: hashed passwords, no analytics, receipts on the server, tesseract.js from jsDelivr, rates from open.er-api.com, one session cookie, no self-serve account delete | `backend-go/auth.go`, `backend-go/receipts.go`, `react/src/receiptOcr.js`, `backend-go/fx.go`, `backend-go/admin.go` |
+| Privacy page facts: hashed passwords, no analytics, receipts on the server, tesseract.js from jsDelivr, rates from open.er-api.com, one session cookie, self-serve account delete | `backend-go/auth.go`, `backend-go/receipts.go`, `react/src/receiptOcr.js`, `backend-go/fx.go`, `backend-go/account_delete.go` |
+| Privacy and terms: two-factor sign-in, Google sign-in (operator-enabled), bills and debts, restore from the JSON backup, emailed reset links | `backend-go/mailer.go`; `backend-go/totp.go`, `backend-go/google.go`, `backend-go/bills.go`, `backend-go/restore.go`; Android reminders and app lock: `mobile/lib/notify/`, `mobile/lib/security/` |
 | Export spending (date range) and income as CSV or Excel, full backup as JSON or Excel (one sheet per table) | `backend-go/importexport.go` (`/export/spending.csv`, `/export/spending.xlsx`, `/export/income.xlsx`, `/export/all.json`, `/export/all.xlsx`), `backend-go/xlsx.go`, `react/src/pages/ImportExport.jsx` |
 | Docs link (nav + footer) opens the in-app documentation at `<app-url>/docs` (relative `/docs` when `kinkit-app-url` is empty) | `react/src/docs`, route wired in `react/src/routes.jsx`; link built by `APP_PATHS.docs` in `main.js` |
 | Role-based access (kids edit only their own entries, viewers read-only) shown under "Your data" | `backend-go/family.go`, role gating in `react/src/routes.jsx` |

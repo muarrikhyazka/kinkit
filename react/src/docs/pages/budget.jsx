@@ -23,7 +23,7 @@ export function Content() {
       <p>The Dashboard <strong>Month</strong> tab starts with a &ldquo;Spent X of Y budgeted this month&rdquo; bar and lists the categories that need attention.</p>
 
       <H2>Budget alerts</H2>
-      <p>With a chat bot connected under <strong>Settings › Bots</strong> (bot token and chat id filled in), Kinkit sends a chat message when a category reaches 80% of its monthly budget and again when it goes over 100%, once each per category per month. Checks run every few minutes for the current month (UTC).</p>
+      <p>With a chat bot connected under <strong>Settings › Bots</strong> (bot token and chat id filled in), Kinkit sends a chat message when a category reaches 80% of its monthly budget and again when it goes over 100%, once each per category per month. Checks run every few minutes for the current month in your household time zone.</p>
       <p>Turn alerts on or off in the <strong>Budget alerts</strong> card at the bottom of the Budget page.</p>
       <Callout type="note">
         <p>Categories are grouped under Needs / Wants / Savings. That grouping drives the budget breakdown and the &ldquo;closed a month under budget&rdquo; badge. See <a href="/docs/settings-categories">Categories &amp; accounts</a>.</p>

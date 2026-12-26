@@ -39,7 +39,7 @@ function emptyForm(currency) {
   const today = todayISO()
   return {
     description: '', category_id: '', amount: '', currency, frequency: 'monthly',
-    day_of_month: Number(today.slice(8, 10)), weekday: new Date().getUTCDay(), start_date: today, end_date: '',
+    day_of_month: Number(today.slice(8, 10)), weekday: new Date().getDay(), start_date: today, end_date: '',
   }
 }
 
@@ -126,7 +126,7 @@ function RecurringModal({ initial, categories, onClose, onSaved }) {
         </label>
         <p className="muted form-hint span-2">
           {form.frequency === 'yearly' && 'Yearly repeats in the start date\'s month. '}
-          Days past the end of a month (e.g. 31) use the month's last day. Past occurrences since the start date are added right away. Dates are UTC.
+          Days past the end of a month (e.g. 31) use the month's last day. Past occurrences since the start date are added right away.
         </p>
         <div className="money-form-actions span-2">
           <button type="button" className="secondary" onClick={onClose}>Cancel</button>

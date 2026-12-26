@@ -13,6 +13,7 @@ import '../widgets/chevron_link.dart';
 import '../widgets/k_app_bar.dart';
 import '../widgets/mascot.dart';
 import '../widgets/stat_card.dart';
+import 'bills_screen.dart';
 import 'spending_screen.dart';
 
 /// Today: greeting, streak, household sections from GET /api/today (when the
@@ -184,8 +185,15 @@ class TodayScreen extends ConsumerWidget {
                 if (s.summary.isNotEmpty) ListTile(dense: true, title: Text(s.summary, style: TextStyle(color: p.muted))),
                 for (final it in s.items)
                   ListTile(
+                    onTap: it.kind == 'bill'
+                        ? () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const BillsScreen()))
+                        : null,
                     leading: Icon(
-                      it.done ? Icons.check_circle : Icons.radio_button_unchecked,
+                      it.kind == 'bill'
+                          ? Icons.receipt_long_outlined
+                          : it.done
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
                       color: it.done ? p.success : (it.overdue ? p.danger : p.muted),
                     ),
                     title: Text(

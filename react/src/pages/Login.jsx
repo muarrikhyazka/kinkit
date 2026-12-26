@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../AuthContext.jsx'
 import { KinkitLogo, IconBudget, IconChores, IconCalendar, IconWidgets, IconTrophy } from '../icons.jsx'
 import Mascot from '../Mascot.jsx'
+import GoogleButton from '../GoogleButton.jsx'
+import { api } from '../api'
 import './login.css'
 
 const FEATURES = [
@@ -66,32 +68,76 @@ function HeroScene() {
 }
 
 export default function Login() {
-  const { login, signup } = useAuth()
+  const { login, googleLogin, signup } = useAuth()
   const navigate = useNavigate()
-  const [mode, setMode] = useState('login') // 'login' | 'signup'
+  const [mode, setMode] = useState('login') // 'login' | 'signup' | 'forgot'
+  const [config, setConfig] = useState({ google_client_id: null, signup_enabled: true })
+  // set when the server asks for a two-step code; credential is kept for Google
+  const [twoStep, setTwoStep] = useState(null)
+  const [code, setCode] = useState('')
+  const [sent, setSent] = useState(false)
+  useEffect(() => { api.authConfig().then(setConfig, () => {}) }, [])
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function handleSubmit(e) {
-    e.preventDefault()
+  async function attempt(fn) {
     setError('')
     setBusy(true)
     try {
-      if (mode === 'signup') {
-        await signup(username, password, displayName)
-      } else {
-        await login(username, password)
-      }
-      navigate('/')
+      await fn()
     } catch (err) {
       setError(err.message || (mode === 'signup' ? 'Could not sign up' : 'Could not log in'))
+      throw err
     } finally {
       setBusy(false)
     }
   }
+
+  function signInWithGoogle(credential, secondCode) {
+    attempt(async () => { await googleLogin(credential, secondCode); navigate('/') })
+      .catch(err => {
+        if (err.data?.two_factor_required) {
+          setTwoStep({ credential })
+          if (!secondCode) setError('')
+        }
+      })
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault()
+    if (twoStep?.credential) return signInWithGoogle(twoStep.credential, code.trim())
+    attempt(async () => {
+      if (mode === 'forgot') {
+        await api.requestPasswordReset(username)
+        setSent(true)
+        return
+      }
+      if (mode === 'signup') await signup(username, password, displayName)
+      else await login(username, password, code.trim())
+      navigate('/')
+    }).catch(err => {
+      if (err.data?.two_factor_required) {
+        setTwoStep({})
+        if (!twoStep) setError('')
+      }
+    })
+  }
+
+  function switchMode(next) {
+    setMode(next)
+    setError('')
+    setTwoStep(null)
+    setCode('')
+    setSent(false)
+  }
+
+  const title = twoStep ? 'Enter your code' : mode === 'login' ? 'Log in' : mode === 'signup' ? 'Create your household' : 'Forgot your password?'
+  const lead = twoStep ? 'Open your authenticator app and type the 6-digit code. A recovery code works too.'
+    : mode === 'login' ? 'Welcome back to your household.'
+      : mode === 'signup' ? 'Create a household and invite your family.' : 'We email you a link to choose a new one.'
 
   return (
     <div className="login-split">
@@ -111,36 +157,58 @@ export default function Login() {
       <div className="login-side">
       <form className="card login-card" onSubmit={handleSubmit}>
         <div className="login-mascot"><Mascot pose={error ? 'think' : 'idle'} size={112} wave /></div>
-        <h1 className="login-title">{mode === 'login' ? 'Log in' : 'Create your household'}</h1>
-        <p className="muted">{mode === 'login' ? 'Welcome back to your household.' : 'Create a household and invite your family.'}</p>
-        {error && <div className="error-box">{error}</div>}
+        <h1 className="login-title">{title}</h1>
+        <p className="muted">{lead}</p>
+        {error && <div className="error-box" role="alert">{error}</div>}
+        {sent && <div className="notice-box" role="status">If that email has a login, a reset link is on its way. Check your spam folder too.</div>}
 
-        <label>
-          Email
-          <input type="email" name="email" autoComplete="username" inputMode="email" value={username} onChange={e => setUsername(e.target.value)} required autoFocus />
-        </label>
-        {mode === 'signup' && (
+        {twoStep ? (
           <label>
-            Name
-            <input name="name" autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="optional" />
+            Code
+            <input name="code" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} required autoFocus />
           </label>
+        ) : (
+          <>
+            <label>
+              Email
+              <input type="email" name="email" autoComplete="username" inputMode="email" value={username} onChange={e => setUsername(e.target.value)} required autoFocus />
+            </label>
+            {mode === 'signup' && (
+              <label>
+                Name
+                <input name="name" autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="optional" />
+              </label>
+            )}
+            {mode !== 'forgot' && (
+              <label>
+                Password
+                <input type="password" name="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={mode === 'signup' ? 8 : undefined} />
+                {mode === 'signup' && <span className="muted login-field-hint">At least 8 characters.</span>}
+              </label>
+            )}
+          </>
         )}
-        <label>
-          Password
-          <input type="password" name="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required minLength={mode === 'signup' ? 8 : undefined} />
-          {mode === 'signup' && <span className="muted login-field-hint">At least 8 characters.</span>}
-        </label>
         <button type="submit" disabled={busy}>
-          {busy ? 'Please wait...' : mode === 'signup' ? 'Create household' : 'Log in'}
+          {busy ? 'Please wait...' : twoStep ? 'Verify' : mode === 'signup' ? 'Create household' : mode === 'forgot' ? 'Email me a link' : 'Log in'}
         </button>
-        <button type="button" className="link-btn" onClick={() => { setMode(m => (m === 'login' ? 'signup' : 'login')); setError('') }}>
-          {mode === 'login' ? "Don't have an account? Sign up" : 'Already have an account? Log in'}
-        </button>
-        <p className="muted login-hint">
-          {mode === 'login'
-            ? 'Family members log in here too, with the email and temporary password the family admin or a parent set up for them.'
-            : 'Signing up creates a new household with you as its family admin. Joining an existing family? Ask the family admin to add you under Settings › Members instead.'}
-        </p>
+        {!twoStep && mode !== 'forgot' && config.google_client_id && (
+          <GoogleButton clientId={config.google_client_id} onCredential={c => signInWithGoogle(c)} />
+        )}
+        {!twoStep && mode === 'login' && <button type="button" className="link-btn" onClick={() => switchMode('forgot')}>Forgot your password?</button>}
+        {twoStep || mode === 'forgot' ? (
+          <button type="button" className="link-btn" onClick={() => switchMode('login')}>Back to Log in</button>
+        ) : (mode === 'signup' || config.signup_enabled) && (
+          <button type="button" className="link-btn" onClick={() => switchMode(mode === 'login' ? 'signup' : 'login')}>
+            {mode === 'login' ? "Don't have an account? Sign up" : 'Already have an account? Log in'}
+          </button>
+        )}
+        {!twoStep && mode !== 'forgot' && (
+          <p className="muted login-hint">
+            {mode === 'login'
+              ? 'Family members log in here too, with the email and temporary password the family admin or a parent set up for them.'
+              : 'Signing up creates a new household with you as its family admin. Joining an existing family? Ask the family admin to add you under Settings › Members instead.'}
+          </p>
+        )}
       </form>
       </div>
     </div>

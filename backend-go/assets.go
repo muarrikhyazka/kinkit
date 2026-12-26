@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"time"
 )
 
 // assets
@@ -79,6 +78,10 @@ func (app *App) handleAddAsset(w http.ResponseWriter, r *http.Request) {
 	if d.Kind == "" {
 		d.Kind = "liquid"
 	}
+	if d.AccountID != nil && !app.ownsRow(r.Context(), "accounts", *d.AccountID, aid) {
+		jsonError(w, http.StatusBadRequest, "unknown account")
+		return
+	}
 	_, err := app.DB.Exec(context.Background(),
 		"INSERT INTO assets (account_id, description, value, account_ref, kind) VALUES ($1,$2,$3,$4,$5)",
 		aid, d.Description, d.Value, d.AccountID, d.Kind)
@@ -136,7 +139,7 @@ func (app *App) handleSetAssetTarget(w http.ResponseWriter, r *http.Request) {
 		TargetValue int64 `json:"target_value"`
 	}
 	_ = decodeJSON(r, &d)
-	today := time.Now().UTC().Format("2006-01-02")
+	today := app.localNow(r.Context(), aid).Format("2006-01-02")
 	_, err := app.DB.Exec(context.Background(),
 		"INSERT INTO asset_target (account_id, target_value, last_update) VALUES ($1,$2,$3)", aid, d.TargetValue, today)
 	if err != nil {

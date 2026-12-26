@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 )
 
 // Integration tests need a real Postgres: set TEST_DATABASE_URL (see
@@ -124,3 +125,5 @@ func (tc *testClient) signup() (email string, accountID int64) {
 	}
 	return email, accountID
 }
+
+func todayUTC() time.Time { return utcDate(time.Now().UTC()) }

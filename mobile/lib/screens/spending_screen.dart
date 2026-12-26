@@ -37,7 +37,7 @@ class _SpendingScreenState extends ConsumerState<SpendingScreen> {
 
   Future<bool> _delete(SpendingRow r) async {
     final ok = await confirmDialog(context,
-        title: 'Delete spending?', message: '${r.description.isEmpty ? r.categoryName ?? '' : r.description} · ${MoneyFormatter.idr(r.amount)}');
+        title: 'Delete spending?', message: '${r.description.isEmpty ? r.categoryName ?? '' : r.description} · ${ref.read(moneyProvider).format(r.amount)}');
     if (!ok) return false;
     try {
       await ref.read(apiProvider).deleteSpending(r.id);

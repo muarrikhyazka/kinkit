@@ -159,6 +159,10 @@ func (app *App) handleSetBudgetIncome(w http.ResponseWriter, r *http.Request) {
 		Amount   int64 `json:"amount"`
 	}
 	_ = decodeJSON(r, &d)
+	if !app.ownsRow(r.Context(), "income_sources", d.SourceID, aid) {
+		jsonError(w, http.StatusBadRequest, "unknown income source")
+		return
+	}
 	_, err := app.DB.Exec(context.Background(),
 		"INSERT INTO budget_income (account_id, year, month, source_id, amount) VALUES ($1,$2,$3,$4,$5) "+
 			"ON CONFLICT (account_id, year, month, source_id) DO UPDATE SET amount=excluded.amount",
@@ -182,6 +186,10 @@ func (app *App) handleSetBudgetExpense(w http.ResponseWriter, r *http.Request) {
 		Amount     int64 `json:"amount"`
 	}
 	_ = decodeJSON(r, &d)
+	if !app.ownsRow(r.Context(), "categories", d.CategoryID, aid) {
+		jsonError(w, http.StatusBadRequest, "unknown category")
+		return
+	}
 	_, err := app.DB.Exec(context.Background(),
 		"INSERT INTO budget_expense (account_id, year, month, category_id, amount) VALUES ($1,$2,$3,$4,$5) "+
 			"ON CONFLICT (account_id, year, month, category_id) DO UPDATE SET amount=excluded.amount",

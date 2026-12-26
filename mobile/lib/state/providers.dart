@@ -7,6 +7,7 @@ import '../api/api_client.dart';
 import '../api/models.dart';
 import '../capture/capture_providers.dart';
 import '../config.dart';
+import '../security/app_lock.dart';
 import '../util/dates.dart';
 import '../util/money.dart';
 
@@ -78,10 +79,25 @@ class AuthNotifier extends AsyncNotifier<Me?> {
     return me.authenticated ? me : null;
   }
 
-  Future<void> login(String username, String password) async {
+  Future<void> login(String username, String password, {String? code}) async {
     final api = ref.read(apiProvider);
-    await api.login(username, password);
+    await api.login(username, password, code: code);
     await _reload(api);
+  }
+
+  Future<void> googleLogin(String credential, {String? code}) async {
+    final api = ref.read(apiProvider);
+    await api.googleLogin(credential, code: code);
+    await _reload(api);
+  }
+
+  /// Re-reads /me after something about this member changed.
+  Future<void> refresh() => _reload(ref.read(apiProvider));
+
+  Future<void> deleteAccount(Map<String, String> auth) async {
+    await ref.read(apiProvider).deleteAccount(auth);
+    await _forgetDevice();
+    state = const AsyncData(null);
   }
 
   Future<void> signup(String email, String password, String displayName) async {
@@ -96,8 +112,15 @@ class AuthNotifier extends AsyncNotifier<Me?> {
     } catch (_) {
       // Logging out locally is what matters; cookies are already cleared.
     }
-    await _wipeCapturedNotifications();
+    await _forgetDevice();
     state = const AsyncData(null);
+  }
+
+  Future<void> _forgetDevice() async {
+    await _wipeCapturedNotifications();
+    try {
+      await ref.read(lockConfigProvider.notifier).disable();
+    } catch (_) {}
   }
 
   /// Capture is per person: the next account on this phone must not inherit
@@ -150,8 +173,11 @@ final fxRatesProvider = FutureProvider<FxRates>((ref) async {
 /// Formats IDR amounts in the household currency (from /api/me).
 final moneyProvider = Provider<MoneyFormatter>((ref) {
   final currency = ref.watch(meProvider.select((m) => m?.currency)) ?? 'IDR';
-  final rates = ref.watch(fxRatesProvider).valueOrNull ?? const FxRates();
-  return MoneyFormatter(currency: currency, rates: rates.rates);
+  final pinned = ref.watch(meProvider.select((m) => m?.fxRate));
+  var rates = (ref.watch(fxRatesProvider).valueOrNull ?? const FxRates()).rates;
+  // The household's pinned rate wins, so budgets and goals don't drift daily.
+  if (pinned != null && pinned > 0) rates = {...rates, currency: pinned};
+  return MoneyFormatter(currency: currency, rates: rates);
 });
 
 // selected month

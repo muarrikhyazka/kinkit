@@ -16,10 +16,13 @@ export function Content() {
       <p><IconDownload width={14} height={14} aria-hidden="true" /> Download your spending as CSV or Excel (optionally for a date range), your income as CSV or Excel, or a <strong>full backup</strong> of everything as JSON or as an Excel workbook with one sheet per table. Your data is always yours to take.</p>
       <p>CSV and Excel files open in any spreadsheet app. In the Excel files, text that starts with <code>=</code> stays plain text and never runs as a formula.</p>
 
+      <H2>Restore a backup</H2>
+      <p>The family admin can restore a full JSON backup made by Kinkit. It <strong>replaces</strong> spending, income, budgets, assets, goals, bills, reminders, chores, shopping lists, calendar activities and chat keywords. Receipt photos of the replaced entries and past chore history are deleted. Logins, settings, bots, points, meal proposals, dashboards and widget screens are not restored.</p>
+
       <H2>Import a bank CSV</H2>
       <Steps>
         <li>Pick the format (BCA, Mandiri, generic debit/credit or generic date/description/amount) and upload the file. Nothing is saved yet: you get a preview first.</li>
-        <li>Check the column mapping, date order and decimal separator.</li>
+        <li>Check the currency of the amounts, the column mapping, date order and decimal separator.</li>
         <li>Map categories from the file to yours, and change the category of any row or untick rows you do not want.</li>
         <li>Press <strong>Import</strong>.</li>
       </Steps>

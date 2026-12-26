@@ -12,6 +12,7 @@ function loadTesseract() {
       s.src = TESSERACT_SRC
       s.async = true
       s.crossOrigin = 'anonymous'
+      s.integrity = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F'
       s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('OCR library failed to load')))
       s.onerror = () => { loading = null; reject(new Error('Could not load the OCR library (are you offline?)')) }
       document.head.appendChild(s)
@@ -64,7 +65,7 @@ export function pickTotal(text) {
   }
   const plausible = all.filter(n => !(n >= 1900 && n <= 2100 && Number.isInteger(n))) // skip lone years
   const pool = [totals, subtotals, paid, plausible].find(p => p.length) || []
-  return pool.length ? Math.round(Math.max(...pool)) : null
+  return pool.length ? Math.round(Math.max(...pool) * 100) / 100 : null
 }
 
 /** OCR an image File/Blob and return { amount, text }. */

@@ -72,11 +72,12 @@ const kBuildings = <Building>[
   Building('lists', 'Lists', 1, 8, 3, 2),
   Building('meals', 'Meals', 5, 8, 2, 2),
   Building('widgets', 'Widgets', 8, 8, 3, 2),
+  Building('bills', 'Bills', 8, 11, 2, 2),
   Building('settings', 'Settings', 5, 11, 2, 2),
 ];
 
 /// Solid decorations inside the border.
-const kTrees = <Pos>[Pos(9, 11), Pos(10, 12)];
+const kTrees = <Pos>[Pos(10, 11), Pos(10, 12)];
 const kPonds = <TileRect>[TileRect(1, 11, 2, 2)];
 
 /// Where Kiki starts: on the road in front of the Today door, facing it.

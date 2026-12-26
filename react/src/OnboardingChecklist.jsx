@@ -48,7 +48,7 @@ export default function OnboardingChecklist() {
   useEffect(() => {
     if (dismissed) return
     let alive = true
-    const year = new Date().getUTCFullYear()
+    const year = new Date().getFullYear()
     Promise.allSettled([api.budgeting(year), dataApi.spendingCount(), api.integrations()]).then(([b, s, i]) => {
       if (!alive) return
       setState({

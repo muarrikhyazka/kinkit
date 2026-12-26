@@ -43,6 +43,11 @@ void main() {
       expect(r.config!.server, 'https://kinkit.example.com');
       expect(r.config!.token, 'Tok_123');
     });
+    test('refuses plain http to a public host', () {
+      expect(parsePairing('http://kinkit.example.com', 'Tok_123').isOk, isFalse);
+      expect(parsePairing('https://kinkit.example.com', 'Tok_123').isOk, isTrue);
+    });
+
     test('full link pasted into the token field', () {
       final r = parsePairing('', 'http://192.168.0.5:8080/tv?k=Tok_123');
       expect(r.config, const PairingConfig(server: 'http://192.168.0.5:8080', token: 'Tok_123'));

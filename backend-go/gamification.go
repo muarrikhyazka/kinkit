@@ -72,10 +72,6 @@ func utcDate(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// todayUTC is the current UTC calendar date. All streak math is in UTC so
-// users worldwide share one well-defined day boundary.
-func todayUTC() time.Time { return utcDate(time.Now().UTC()) }
-
 // effectiveStreak is the streak to *display* on `today`: the stored streak
 // survives only while the last log was today or yesterday; once a full UTC
 // day has been missed it is reported as 0 (the row is only rewritten on the
@@ -141,7 +137,7 @@ func (app *App) handleGetGamification(w http.ResponseWriter, r *http.Request) {
 		Badges:            []badgeView{},
 	}
 	if m, ok := currentMember(r); ok && m.ID != 0 {
-		resp.Member = app.loadMemberGamification(ctx, aid, m.ID, now)
+		resp.Member = app.loadMemberGamification(ctx, aid, m.ID, app.localNow(ctx, aid))
 		resp.Badges = app.evaluateBadges(ctx, aid, m.ID, now)
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -163,7 +159,7 @@ func (app *App) loadGamificationState(ctx context.Context, aid int64) gamificati
 	badge, next, nextAt := currentBadge(points)
 	return gamificationState{
 		Points:      points,
-		StreakDays:  effectiveStreak(lastLog, streak, todayUTC()),
+		StreakDays:  effectiveStreak(lastLog, streak, utcDate(app.localNow(ctx, aid))),
 		LastLogDate: lastLogStr,
 		Badge:       badge,
 		Level:       levelFor(points),
@@ -182,16 +178,24 @@ func (app *App) awardPointsForLog(ctx context.Context, aid int64) {
 // awardPointsForMember: household streak/points (user_points) as before,
 // plus the same rules applied to the acting member's own streak
 // (member_points) with the earned points recorded in point_events.
-// Streak rules live in nextStreak; dates are UTC calendar dates. Base
-// points + streak bonus are earned once per UTC day.
+// Streak rules live in nextStreak; dates are household-local calendar dates. Base
+// points + streak bonus are earned once per household day.
 func (app *App) awardPointsForMember(ctx context.Context, aid int64, memberID *int64) {
-	today := todayUTC()
+	today := utcDate(app.localNow(ctx, aid))
+	tx, err := app.DB.Begin(ctx)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback(ctx)
+	// The household row is locked until commit, so concurrent logs can't both
+	// count as the first of the day.
+	if _, err := tx.Exec(ctx, "INSERT INTO user_points (account_id) VALUES ($1) ON CONFLICT (account_id) DO NOTHING", aid); err != nil {
+		return
+	}
 	var lastLog *time.Time
 	var streak int
-	err := app.DB.QueryRow(ctx, "SELECT last_log_date, streak_days FROM user_points WHERE account_id=$1", aid).Scan(&lastLog, &streak)
-	exists := err == nil
-	if !exists {
-		lastLog, streak = nil, 0
+	if err := tx.QueryRow(ctx, "SELECT last_log_date, streak_days FROM user_points WHERE account_id=$1 FOR UPDATE", aid).Scan(&lastLog, &streak); err != nil {
+		return
 	}
 
 	newStreak, firstToday := nextStreak(lastLog, streak, today)
@@ -200,22 +204,23 @@ func (app *App) awardPointsForMember(ctx context.Context, aid int64, memberID *i
 		earned = int64(pointsPerLog + streakBonusPerDay*min(newStreak, streakBonusCap))
 	}
 
-	_, _ = app.DB.Exec(ctx,
-		"INSERT INTO user_points (account_id, points, streak_days, last_log_date) VALUES ($1,$2,$3,$4::date) "+
-			"ON CONFLICT (account_id) DO UPDATE SET points = user_points.points + EXCLUDED.points, "+
-			"streak_days = EXCLUDED.streak_days, last_log_date = EXCLUDED.last_log_date",
-		aid, earned, newStreak, today.Format(dateLayout))
+	if _, err := tx.Exec(ctx,
+		"UPDATE user_points SET points = points + $2, streak_days = $3, last_log_date = $4::date WHERE account_id=$1",
+		aid, earned, newStreak, today.Format(dateLayout)); err != nil {
+		return
+	}
 
 	// --- per member ---
 	var mid int64
 	if memberID != nil {
 		mid = *memberID
-	} else if err := app.DB.QueryRow(ctx, "SELECT id FROM members WHERE account_id=$1 AND role='owner'", aid).Scan(&mid); err != nil {
+	} else if err := tx.QueryRow(ctx, "SELECT id FROM members WHERE account_id=$1 AND role='owner'", aid).Scan(&mid); err != nil {
+		_ = tx.Commit(ctx)
 		return
 	}
 	var mLast *time.Time
 	var mStreak int
-	if err := app.DB.QueryRow(ctx, "SELECT last_log_date, streak_days FROM member_points WHERE member_id=$1", mid).Scan(&mLast, &mStreak); err != nil {
+	if err := tx.QueryRow(ctx, "SELECT last_log_date, streak_days FROM member_points WHERE member_id=$1", mid).Scan(&mLast, &mStreak); err != nil {
 		mLast, mStreak = nil, 0
 	}
 	mNew, mFirst := nextStreak(mLast, mStreak, today)
@@ -223,13 +228,16 @@ func (app *App) awardPointsForMember(ctx context.Context, aid int64, memberID *i
 	if mFirst {
 		mEarned = int64(pointsPerLog + streakBonusPerDay*min(mNew, streakBonusCap))
 	}
-	_, _ = app.DB.Exec(ctx,
+	if _, err := tx.Exec(ctx,
 		"INSERT INTO member_points (member_id, account_id, points, streak_days, best_streak, last_log_date) VALUES ($1,$2,$3,$4,$4,$5::date) "+
 			"ON CONFLICT (member_id) DO UPDATE SET points = member_points.points + EXCLUDED.points, "+
 			"streak_days = EXCLUDED.streak_days, best_streak = GREATEST(member_points.best_streak, EXCLUDED.streak_days), "+
 			"last_log_date = EXCLUDED.last_log_date",
-		mid, aid, mEarned, mNew, today.Format(dateLayout))
-	if mEarned > 0 {
-		_, _ = app.DB.Exec(ctx, "INSERT INTO point_events (account_id, member_id, points, reason) VALUES ($1,$2,$3,'log')", aid, mid, mEarned)
+		mid, aid, mEarned, mNew, today.Format(dateLayout)); err != nil {
+		return
 	}
+	if mEarned > 0 {
+		_, _ = tx.Exec(ctx, "INSERT INTO point_events (account_id, member_id, points, reason) VALUES ($1,$2,$3,'log')", aid, mid, mEarned)
+	}
+	_ = tx.Commit(ctx)
 }

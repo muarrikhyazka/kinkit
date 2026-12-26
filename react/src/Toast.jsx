@@ -60,7 +60,10 @@ export function ToastProvider({ children }) {
       return id
     }
 
-    return { show, success, error, info, undoable, dismiss }
+    // run every deferred delete now
+    const flush = () => Promise.all([...pending.current.values()].map(p => { clearTimeout(p.timer); return p.run() }))
+
+    return { show, success, error, info, undoable, dismiss, flush }
   }, [show, dismiss])
 
   // Leaving the page shouldn't silently cancel a delete the user asked for.

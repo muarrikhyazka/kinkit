@@ -110,7 +110,7 @@ func (app *App) loadGoals(ctx context.Context, where string, args ...any) ([]goa
 		return nil, err
 	}
 	defer rows.Close()
-	today := time.Now().UTC()
+	today := nowFn().UTC()
 	out := []goalRow{}
 	for rows.Next() {
 		var g goalRow

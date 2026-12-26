@@ -63,7 +63,30 @@ class MoneyFormatter {
     return '$sign${meta.symbol}${groupDigits(v.abs(), meta.locale)}';
   }
 
-  /// Always IDR (amount inputs are entered in IDR, like the web).
+  /// The currency amounts are typed in: the household's when it can be
+  /// converted, otherwise IDR.
+  String get inputCurrency => _rate != null && currencyMeta.containsKey(currency) ? currency : 'IDR';
+
+  /// What to send as `currency` with a typed amount (null = IDR).
+  String? get sendCurrency => inputCurrency == 'IDR' ? null : inputCurrency;
+
+  /// Prefill text for editing a stored IDR amount in [inputCurrency].
+  String inputText(int idr) {
+    if (idr == 0) return '';
+    if (inputCurrency == 'IDR') return '$idr';
+    final v = idr * _rate!;
+    if (_wholeUnitCurrencies.contains(inputCurrency)) return '${v.round()}';
+    final s = v.toStringAsFixed(2);
+    return s.endsWith('.00') ? s.substring(0, s.length - 3) : s;
+  }
+
+  /// Parses text typed in [inputCurrency].
+  num? parseInput(String text) => inputCurrency == 'IDR' ? parseAmount(text) : parseDecimalAmount(text);
+
+  /// An amount as typed (in [inputCurrency]), for confirmations.
+  String formatTyped(num v) => inputCurrency == 'IDR' ? idr(v) : formatOriginal(v, inputCurrency);
+
+  /// Always IDR.
   static String idr(num v) {
     final r = v.round();
     final sign = r < 0 ? '-' : '';

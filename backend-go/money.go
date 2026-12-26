@@ -23,10 +23,10 @@ func RegisterMoneyRoutes(r chi.Router, app *App) {
 	r.Delete("/income/{id}", app.handleDeleteIncome)
 
 	r.Get("/goals", app.handleListGoals)
-	r.Post("/goals", app.handleAddGoal)
-	r.Patch("/goals/{id}", app.handleUpdateGoal)
+	r.Post("/goals", app.moneyIn(app.handleAddGoal, "target_amount", "saved_amount"))
+	r.Patch("/goals/{id}", app.moneyIn(app.handleUpdateGoal, "target_amount", "saved_amount"))
 	r.Delete("/goals/{id}", app.handleDeleteGoal)
-	r.Post("/goals/{id}/contribute", app.handleContributeGoal)
+	r.Post("/goals/{id}/contribute", app.moneyIn(app.handleContributeGoal, "amount"))
 
 	r.Get("/budgeting/{year}/actuals", app.handleBudgetActuals)
 

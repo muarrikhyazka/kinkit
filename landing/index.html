@@ -12,13 +12,13 @@
   <link rel="canonical" href="https://kinkit.app/">
 
   <!-- Open Graph / social cards. Replace the domain once the site has its final URL.
-       Some networks ignore SVG og:image; export assets/og-image.svg to a 1200x630 PNG if previews look blank. -->
+       og-image.png is a render of og-image.svg. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Kinkit">
   <meta property="og:title" content="Kinkit: run your whole household, not just its budget">
   <meta property="og:description" content="Money, chores, calendar, meals and reminders in one family app. Widget screens for phone, TV and car, and a game that teaches kids with levels and badges. Chat bots for Telegram, Discord, Slack and Matrix, and open data export.">
   <meta property="og:url" content="https://kinkit.app/">
-  <meta property="og:image" content="https://kinkit.app/assets/og-image.svg">
+  <meta property="og:image" content="https://kinkit.app/assets/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Kinkit logo with the headline: Run your whole household, not just its budget.">
@@ -26,11 +26,11 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Kinkit: run your whole household, not just its budget">
   <meta name="twitter:description" content="Money, chores, calendar, meals and reminders in one family app, with widget screens for phone, TV and car.">
-  <meta name="twitter:image" content="https://kinkit.app/assets/og-image.svg">
+  <meta name="twitter:image" content="https://kinkit.app/assets/og-image.png">
 
   <!-- Favicon: inline SVG (same artwork as assets/favicon.svg) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='0.75' y='0.75' width='62.5' height='62.5' rx='15.25' fill='%23FFFFFF' stroke='%23E0E7FF' stroke-width='1.5'/%3E%3Cpath d='M14 31 32 16l18 15' fill='none' stroke='%234F46E5' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M19 28v18a3 3 0 0 0 3 3h20a3 3 0 0 0 3-3V28' fill='none' stroke='%234F46E5' stroke-width='5' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='39' r='5.5' fill='%234F46E5'/%3E%3C/svg%3E">
-  <link rel="apple-touch-icon" href="assets/favicon.svg?v=3">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 
   <link rel="stylesheet" href="styles.css?v=16">
   <link rel="stylesheet" href="assets/mockups.css?v=12">
@@ -262,7 +262,7 @@
                 </article>
               </div>
               <details class="feat-more">
-                <summary><span>7 more money features</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+                <summary><span>8 more money features</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
                 <div class="feat-list">
                   <article class="feat">
                     <svg class="icon" aria-hidden="true"><use href="#i-trend"/></svg>
@@ -273,6 +273,11 @@
                     <svg class="icon" aria-hidden="true"><use href="#i-repeat"/></svg>
                     <h4>Recurring payments</h4>
                     <p>Enter rent, subscriptions or loan payments once. Kinkit adds each one on schedule, and you can pause any of them.</p>
+                  </article>
+                  <article class="feat">
+                    <svg class="icon" aria-hidden="true"><use href="#i-check-square"/></svg>
+                    <h4>Bills and debts</h4>
+                    <p>Note what you owe and what is owed to you, with due dates, monthly repeats and part payments. What is due soon shows on Today.</p>
                   </article>
                   <article class="feat">
                     <svg class="icon" aria-hidden="true"><use href="#i-target"/></svg>
@@ -329,7 +334,7 @@
                 <article class="feat">
                   <svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>
                   <h4>Reminders that reach the right person</h4>
-                  <p>Laundry, the water tank, bills, medicine, birthdays. Repeat daily, every 2 weeks or every 3 months, with a nudge in your family chat.</p>
+                  <p>Laundry, the water tank, bills, medicine, birthdays. Repeat daily, every 2 weeks or every 3 months, with a nudge in your family chat. The Android app can also notify you on your phone.</p>
                 </article>
                 <article class="feat">
                   <svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg>
@@ -343,8 +348,13 @@
                 </article>
               </div>
               <details class="feat-more">
-                <summary><span>6 more for home and family</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
+                <summary><span>7 more for home and family</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
                 <div class="feat-list">
+                  <article class="feat">
+                    <svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg>
+                    <h4>Sign-in protection</h4>
+                    <p>Turn on two-step sign-in with an authenticator app, sign out of every other device, and lock the Android app with a PIN or your fingerprint.</p>
+                  </article>
                   <article class="feat">
                     <svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg>
                     <h4>Widget screens you arrange</h4>
@@ -781,7 +791,7 @@
           </details>
           <details>
             <summary><span>Which currencies are supported?</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
-            <div class="answer"><p>Each household picks one display currency: IDR, USD, EUR, GBP, SGD, MYR, JPY, AUD or INR. Any spending, income or recurring entry can also be logged in one of those currencies. Kinkit converts it at the current exchange rate, keeps the original amount and currency on the entry, and uses the converted amount in totals, budgets and charts. Entries from chat bots and CSV import are recorded in rupiah.</p></div>
+            <div class="answer"><p>Each household picks one display currency: IDR, USD, EUR, GBP, SGD, MYR, JPY, AUD or INR. Any spending, income or recurring entry can also be logged in one of those currencies. Kinkit converts it at the current exchange rate, keeps the original amount and currency on the entry, and uses the converted amount in totals, budgets and charts. Chat bot amounts are read in your household currency, and CSV import asks which currency the file uses.</p></div>
           </details>
           <details>
             <summary><span>Is there a phone or TV app?</span><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></summary>
@@ -823,6 +833,7 @@
           <li><a href="#faq">FAQ</a></li>
           <li><a href="/docs" data-app-link="docs">Docs</a></li>
           <li><a href="privacy.html">Privacy &amp; data</a></li>
+          <li><a href="terms.html">Terms (draft)</a></li>
           <li><a href="/login" data-app-link="login">Log in</a></li>
         </ul>
       </nav>

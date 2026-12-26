@@ -45,21 +45,15 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
-	<!--
-	  App Transport Security: NSAllowsLocalNetworking permits http to
-	  local/.local hosts (e.g. a development backend on a local network);
-	  NSAllowsArbitraryLoads permits any http server. For an https-only
-	  production build, remove NSAllowsArbitraryLoads (App Store review asks
-	  for a justification when it is set).
-	-->
+	<!-- Dart networking is not governed by ATS; the app itself refuses http to public hosts. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Kinkit connects to your family's kinkit server, which may be on your local network.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Unlock Kinkit with Face ID.</string>
 </dict>
 </plist>

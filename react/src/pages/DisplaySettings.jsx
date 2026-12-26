@@ -36,7 +36,7 @@ function HouseholdTimeCard() {
   return (
     <div className="card">
       <h2>Household time &amp; morning digest</h2>
-      <p className="muted">Everything is stored in UTC. The household time zone decides when "every day at 08:00" actually fires, for the whole family.</p>
+      <p className="muted">Everything is stored in UTC. The household time zone decides when "today" and "this month" start and when "every day at 08:00" fires, for the whole family.</p>
       <div className="form-row">
         <label>Time zone
           <select value={zone} onChange={e => saveZone(e.target.value)} disabled={!canEdit}>

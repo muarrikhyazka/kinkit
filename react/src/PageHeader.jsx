@@ -1,6 +1,7 @@
+import { inForeignHousehold } from './api'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { MONTHS, MONTH_NAMES } from './api'
-import { useYearMonth, currentUTCPeriod } from './YearContext.jsx'
+import { useYearMonth, currentPeriod } from './YearContext.jsx'
 import { IconChevronLeft, IconChevronRight } from './icons.jsx'
 
 /**
@@ -67,7 +68,7 @@ export function PeriodControl({ mode = 'month' }) {
     labelRef.current?.focus()
   }
 
-  const now = currentUTCPeriod()
+  const now = currentPeriod()
   const label = mode === 'year' ? String(year) : `${MONTHS[month - 1]} ${year}`
   const fullLabel = mode === 'year' ? `Year ${year}` : `${MONTH_NAMES[month - 1]} ${year}`
   const yearBlock = Array.from({ length: 12 }, (_, i) => pickYear - 7 + i)
@@ -124,6 +125,7 @@ const VALUE_TIP = 'Hide large transactions: only include transactions up to 10 m
 /** "Hide large transactions" filter (value_max). */
 export function ValueFilter() {
   const { valueMax, setValueMax } = useYearMonth()
+  if (inForeignHousehold()) return null // the thresholds are rupiah amounts
   return (
     <label className={`value-filter ${valueMax !== 'all' ? 'active' : ''}`} title={VALUE_TIP}>
       <span>Hide large</span>

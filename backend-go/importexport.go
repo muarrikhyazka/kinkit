@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -179,8 +180,8 @@ func (app *App) handleExportSpendingCSV(w http.ResponseWriter, r *http.Request) 
 		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created, &cur, &orig, &rate); err != nil {
 			return // headers already sent; truncated file is the best we can do
 		}
-		_ = cw.Write([]string{strconv.FormatInt(id, 10), date, csvSafe(desc), csvSafe(cat), mainCat,
-			strconv.FormatInt(amount, 10), strconv.FormatBool(checked), source, strconv.FormatBool(hasReceipt),
+		_ = cw.Write([]string{strconv.FormatInt(id, 10), date, csvSafe(desc), csvSafe(cat), csvSafe(mainCat),
+			strconv.FormatInt(amount, 10), strconv.FormatBool(checked), csvSafe(source), strconv.FormatBool(hasReceipt),
 			created.UTC().Format(time.RFC3339), optString(cur), optFloat(orig), optFloat(rate)})
 	}
 	cw.Flush()
@@ -349,7 +350,7 @@ var exportSkipTables = map[string]bool{"integrations": true, "tv_tokens": true, 
 
 func sensitiveColumn(name string) bool {
 	n := strings.ToLower(name)
-	for _, bad := range []string{"token", "password", "hash", "secret", "pin", "receipt_path"} {
+	for _, bad := range []string{"token", "password", "hash", "secret", "pin", "receipt_path", "google_sub"} {
 		if strings.Contains(n, bad) {
 			return true
 		}
@@ -655,6 +656,31 @@ func (app *App) handleImportSpending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// Kinkit's own export is already in IDR whatever the client says.
+	currency := strings.ToUpper(strings.TrimSpace(opt.Currency))
+	if currency == "IDR" || (slices.Contains(res.Headers, "fx_rate") && slices.Contains(res.Headers, "original_amount")) {
+		currency = ""
+	}
+	rates := map[int]float64{}
+	if currency != "" {
+		for i := range res.Rows {
+			pr := &res.Rows[i]
+			if pr.Status != "ok" {
+				continue
+			}
+			idr, _, _, rate, err := app.resolveMoney(ctx, aid, pr.typed, currency)
+			if errors.Is(err, errAmountNotPositive) {
+				pr.Status, pr.Reason = "skip", "zero amount"
+				continue
+			}
+			if err != nil {
+				writeMoneyError(w, err)
+				return
+			}
+			pr.Amount = idr
+			rates[pr.Row] = *rate
+		}
+	}
 	cr, err := app.loadCategoryResolver(ctx, aid, catMap)
 	if err != nil {
 		dbError(w, err)
@@ -749,10 +775,15 @@ func (app *App) handleImportSpending(w http.ResponseWriter, r *http.Request) {
 		if id, ok := cr.ids[pr.Category]; ok {
 			catID = &id
 		}
+		var cur *string
+		var orig, rate *float64
+		if v, ok := rates[pr.Row]; ok {
+			cur, orig, rate = &currency, &pr.typed, &v
+		}
 		tag, err := tx.Exec(ctx,
-			`INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, import_batch)
-			 VALUES ($1,$2,$3,$4,$5,$6,'import',$7,$8) ON CONFLICT (account_id, client_id) DO NOTHING`,
-			aid, pr.TxDate, pr.Description, catID, pr.Category, pr.Amount, pr.ClientID, batch)
+			`INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, import_batch, currency, original_amount, fx_rate)
+			 VALUES ($1,$2,$3,$4,$5,$6,'import',$7,$8,$9,$10,$11) ON CONFLICT (account_id, client_id) DO NOTHING`,
+			aid, pr.TxDate, pr.Description, catID, pr.Category, pr.Amount, pr.ClientID, batch, cur, orig, rate)
 		if err != nil {
 			dbError(w, err)
 			return

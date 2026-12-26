@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
-	"log"
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -104,8 +107,39 @@ func rateLimited(key string) bool {
 		}
 	}
 	hits = append(hits, now)
+	rateLimitSweep(now)
 	rateLimitHits[key] = hits
 	return len(hits) > rateLimitMax
+}
+
+// rateLimitSweep drops idle keys so random emails can't grow the map forever.
+func rateLimitSweep(now time.Time) {
+	if len(rateLimitHits) < 10_000 {
+		return
+	}
+	for k, hits := range rateLimitHits {
+		if len(hits) == 0 || now.Sub(hits[len(hits)-1]) >= rateLimitWindow {
+			delete(rateLimitHits, k)
+		}
+	}
+}
+
+// ipRateLimited caps attempts per address across all emails (password spraying).
+var ipRateLimitMax = 30
+
+func ipRateLimited(key string) bool {
+	rateLimitMu.Lock()
+	defer rateLimitMu.Unlock()
+	now := time.Now().UTC()
+	hits := rateLimitHits[key][:0:0]
+	for _, t := range rateLimitHits[key] {
+		if now.Sub(t) < rateLimitWindow {
+			hits = append(hits, t)
+		}
+	}
+	rateLimitSweep(now)
+	rateLimitHits[key] = append(hits, now)
+	return len(hits) >= ipRateLimitMax
 }
 
 // trustedProxies is set from Config.TrustedProxies at startup.
@@ -219,7 +253,7 @@ func rateLimitMiddleware(prefix string) func(http.Handler) http.Handler {
 			}
 			ident = strings.ToLower(strings.TrimSpace(ident))
 			key := prefix + ":" + clientIP(r) + ":" + ident
-			if rateLimited(key) {
+			if ipRateLimited("ip:"+prefix+":"+clientIP(r)) || rateLimited(key) {
 				jsonError(w, http.StatusTooManyRequests, "too many attempts, try again in a few minutes")
 				return
 			}
@@ -235,11 +269,14 @@ func rateLimitMiddleware(prefix string) func(http.Handler) http.Handler {
 
 // auth routes
 
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("kinkit-timing-equaliser"), bcrypt.DefaultCost)
+
 func RegisterAuthRoutes(r chi.Router, app *App) {
 	r.With(rateLimitMiddleware("signup")).Post("/signup", app.handleSignup)
 	r.With(rateLimitMiddleware("login")).Post("/login", app.handleLogin)
 	r.Post("/logout", app.handleLogout)
 	r.Get("/me", app.handleMe)
+	r.Delete("/me", app.handleDeleteMe)
 	r.Patch("/me/settings", app.handleUpdateSettings)
 	r.Get("/currencies", app.handleCurrencies)
 	r.Get("/verify-email", app.handleVerifyEmail)
@@ -260,8 +297,16 @@ func (app *App) handleSignup(w http.ResponseWriter, r *http.Request) {
 	if displayName == "" {
 		displayName = strings.SplitN(email, "@", 2)[0]
 	}
-	if email == "" || !strings.Contains(email, "@") || len(password) < 8 {
+	if !parseBoolDefault(os.Getenv("SIGNUP_ENABLED"), true) {
+		jsonError(w, http.StatusForbidden, "new sign-ups are closed on this server")
+		return
+	}
+	if !validEmail(email) {
 		jsonError(w, http.StatusBadRequest, "valid email and password (8+ chars) required")
+		return
+	}
+	if msg := passwordProblem(password); msg != "" {
+		jsonError(w, http.StatusBadRequest, msg)
 		return
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -300,10 +345,9 @@ func (app *App) handleSignup(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusInternalServerError, "seed failed")
 		return
 	}
-	// ponytail: no SMTP wired yet, add real email send when SMTP creds exist
-	// in env - for now the verify link just goes to the log, same as Python.
-	log.Printf("verify-email link for %s: %s/verify-email?token=%s", email, app.Cfg.AppBaseURL, verificationToken)
-	if err := setSessionMember(w, r, accountID, memberID, roleOwner, displayName); err != nil {
+	sendLink(email, "Confirm your Kinkit email", "Open this link to confirm your email address:",
+		app.Cfg.AppBaseURL+"/verify-email?token="+verificationToken)
+	if err := setSessionMember(w, r, accountID, memberID, roleOwner, displayName, 0); err != nil {
 		jsonError(w, http.StatusInternalServerError, "session error")
 		return
 	}
@@ -315,6 +359,7 @@ func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Code     string `json:"code"` // two-step sign-in
 	}
 	_ = decodeJSON(r, &d)
 	email := d.Email
@@ -336,6 +381,7 @@ func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 			"FROM members m JOIN users u ON u.id = m.account_id WHERE m.email=$1", email).
 		Scan(&memberID, &accountID, &passwordHash, &displayName, &role, &isDisabled)
 	if err != nil || passwordHash == nil {
+		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(d.Password)) // same timing as a wrong password
 		jsonError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
@@ -360,8 +406,11 @@ func (app *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if displayName != nil && *displayName != "" {
 		name = *displayName
 	}
+	if !app.requireSecondFactor(w, r, memberID, d.Code) {
+		return
+	}
 	// ponytail: not blocking unverified accounts yet, matches Python.
-	if err := setSessionMember(w, r, accountID, memberID, role, name); err != nil {
+	if err := setSessionMember(w, r, accountID, memberID, role, name, app.memberSessionVersion(ctx, memberID)); err != nil {
 		jsonError(w, http.StatusInternalServerError, "session error")
 		return
 	}
@@ -405,11 +454,18 @@ func (app *App) handleMe(w http.ResponseWriter, r *http.Request) {
 		resp["is_admin"] = isAdmin
 		resp["household_name"] = householdName(household, ownerName)
 	}
+	if _, rate := app.householdRate(r.Context(), m.AccountID); rate > 0 {
+		resp["fx_rate"] = rate
+	}
 	var email string
 	var display *string
 	if err := app.DB.QueryRow(r.Context(), "SELECT email, display_name FROM members WHERE id=$1", m.ID).Scan(&email, &display); err == nil {
 		resp["username"] = email
 		resp["email"] = email
+		var twoFactor, hasPassword, google bool
+		_ = app.DB.QueryRow(r.Context(), "SELECT totp_enabled, password_hash IS NOT NULL, google_sub IS NOT NULL FROM members WHERE id=$1", m.ID).
+			Scan(&twoFactor, &hasPassword, &google)
+		resp["totp_enabled"], resp["has_password"], resp["google_linked"] = twoFactor, hasPassword, google
 		if display != nil && *display != "" {
 			resp["display_name"] = *display
 		} else {
@@ -458,6 +514,13 @@ func (app *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		sets = append(sets, "currency=$"+strconv.Itoa(len(args)))
 		args = append(args, info.Locale)
 		sets = append(sets, "locale=$"+strconv.Itoa(len(args)))
+		// repin only when the currency actually changes
+		var rate *float64
+		if v := liveRate(d.Currency); v > 0 && d.Currency != "IDR" {
+			rate = &v
+		}
+		args = append(args, rate)
+		sets = append(sets, fmt.Sprintf("fx_rate=CASE WHEN currency=$%d THEN fx_rate ELSE $%d::float8 END", len(args)-2, len(args)))
 	}
 	if len(sets) > 0 {
 		args = append(args, m.AccountID)
@@ -514,9 +577,9 @@ func (app *App) handlePasswordResetRequest(w http.ResponseWriter, r *http.Reques
 		expiresAt := time.Now().UTC().Add(time.Hour)
 		if _, err := app.DB.Exec(ctx,
 			"INSERT INTO password_resets (user_id, member_id, token, expires_at) VALUES ($1,$2,$3,$4)",
-			userID, memberID, token, expiresAt); err == nil {
-			// ponytail: no SMTP wired yet - reset link just goes to the log.
-			log.Printf("password-reset link for %s: %s/reset-password?token=%s", email, app.Cfg.AppBaseURL, token)
+			userID, memberID, hashResetToken(token), expiresAt); err == nil {
+			sendLink(email, "Reset your Kinkit password", "Open this link within one hour to choose a new password. Ignore this email if you didn't ask for it.",
+				app.Cfg.AppBaseURL+"/reset-password?token="+token)
 		}
 	}
 	// Always 200 regardless of whether the email exists, to avoid leaking
@@ -530,8 +593,8 @@ func (app *App) handlePasswordResetConfirm(w http.ResponseWriter, r *http.Reques
 		NewPassword string `json:"new_password"`
 	}
 	_ = decodeJSON(r, &d)
-	if d.Token == "" || len(d.NewPassword) < 8 {
-		jsonError(w, http.StatusBadRequest, "token and password (8+ chars) required")
+	if d.Token == "" || passwordProblem(d.NewPassword) != "" {
+		jsonError(w, http.StatusBadRequest, "token and password (8 to 72 chars) required")
 		return
 	}
 	ctx := context.Background()
@@ -539,7 +602,7 @@ func (app *App) handlePasswordResetConfirm(w http.ResponseWriter, r *http.Reques
 	var memberID *int64
 	var expiresAt time.Time
 	err := app.DB.QueryRow(ctx,
-		"SELECT id, user_id, member_id, expires_at FROM password_resets WHERE token=$1 AND used=FALSE", d.Token).
+		"SELECT id, user_id, member_id, expires_at FROM password_resets WHERE token=$1 AND used=FALSE", hashResetToken(d.Token)).
 		Scan(&id, &userID, &memberID, &expiresAt)
 	if err != nil || time.Now().UTC().After(expiresAt) {
 		jsonError(w, http.StatusBadRequest, "invalid or expired token")
@@ -563,7 +626,18 @@ func (app *App) handlePasswordResetConfirm(w http.ResponseWriter, r *http.Reques
 		jsonError(w, http.StatusInternalServerError, "db error")
 		return
 	}
-	if _, err := app.DB.Exec(ctx, "UPDATE password_resets SET used=TRUE WHERE id=$1", id); err != nil {
+	if _, err := app.revokeSessions(ctx, *memberID); err != nil {
+		dbError(w, err)
+		return
+	}
+	// The link proves the address. If it wasn't proven before, drop any Google
+	// connection made meanwhile by whoever registered it.
+	_, _ = app.DB.Exec(ctx, "UPDATE members SET google_sub=NULL WHERE id=$1 AND role='owner' AND EXISTS "+
+		"(SELECT 1 FROM users u WHERE u.id=members.account_id AND NOT u.is_verified)", *memberID)
+	_, _ = app.DB.Exec(ctx, "UPDATE users SET google_sub=CASE WHEN is_verified THEN google_sub END, is_verified=TRUE, verification_token=NULL "+
+		"WHERE id=(SELECT account_id FROM members WHERE id=$1 AND role='owner')", *memberID)
+	// every outstanding link for this member is spent, not just this one
+	if _, err := app.DB.Exec(ctx, "UPDATE password_resets SET used=TRUE WHERE id=$1 OR member_id=$2", id, *memberID); err != nil {
 		jsonError(w, http.StatusInternalServerError, "db error")
 		return
 	}
@@ -571,6 +645,12 @@ func (app *App) handlePasswordResetConfirm(w http.ResponseWriter, r *http.Reques
 }
 
 // small helpers
+
+// hashResetToken: only the hash is stored, so a database leak can't reset passwords.
+func hashResetToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
 
 var errInvalidToken = &tokenError{"invalid token"}
 

@@ -8,6 +8,9 @@ export const IconDashboard = (p) => (
 export const IconBudget = (p) => (
   <svg {...base} {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18" /><circle cx="7" cy="14.5" r="1" /></svg>
 )
+export const IconBills = (p) => (
+  <svg {...base} {...p}><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6" /></svg>
+)
 export const IconSpending = (p) => (
   <svg {...base} {...p}>
     <path d="M6 3h12v18l-2.5-1.5L13 21l-2.5-1.5L8 21l-2-1.5V3z" />

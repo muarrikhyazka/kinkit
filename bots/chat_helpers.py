@@ -10,13 +10,14 @@ parsing for the client-server API.
 """
 import asyncio
 import html
+import ipaddress
 import json
 import logging
 import os
 import re
 import time
 import uuid
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import kinkit_common as kc
 
@@ -225,6 +226,21 @@ class ChoiceMemory:
 
 def valid_homeserver(url):
     return bool(re.fullmatch(r"https?://[^\s/?#]+(?:/[^\s?#]*)?", url or ""))
+
+
+def public_address(address):
+    """False for loopback, LAN, link-local, CGNAT and other non-internet addresses."""
+    ip = ipaddress.ip_address(address.split("%")[0])
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_global and not ip.is_multicast
+
+
+def blocked_ip_literal(url):
+    """True when the URL names a non-public IP address directly (no DNS lookup happens for those)."""
+    try:
+        return not public_address(urlsplit(url).hostname or "")
+    except ValueError:
+        return False  # a host name; checked when it resolves
 
 
 def matrix_base(homeserver):

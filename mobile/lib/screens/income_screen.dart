@@ -25,7 +25,7 @@ class _IncomeScreenState extends ConsumerState<IncomeScreen> {
 
   Future<bool> _delete(IncomeEntry e) async {
     final ok = await confirmDialog(context,
-        title: 'Delete income?', message: '${e.sourceName ?? 'Income'} · ${MoneyFormatter.idr(e.amount)}');
+        title: 'Delete income?', message: '${e.sourceName ?? 'Income'} · ${ref.read(moneyProvider).format(e.amount)}');
     if (!ok) return false;
     try {
       await ref.read(apiProvider).deleteIncome(e.id);

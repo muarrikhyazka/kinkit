@@ -5,12 +5,14 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../api/api_client.dart';
 import '../capture/capture_channel.dart';
 import '../capture/capture_providers.dart';
+import '../config.dart';
 import '../game/nav_mode.dart';
 import '../state/data_providers.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../util/money.dart';
 import '../widgets/async_view.dart';
+import 'account_security.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -35,6 +37,10 @@ class SettingsScreen extends ConsumerWidget {
     );
     if (url == null || url.trim().isEmpty) return;
     if (!context.mounted) return;
+    if (AppConfig.isInsecureRemote(AppConfig.normalizeBaseUrl(url))) {
+      showSnack(context, AppConfig.insecureMessage, error: true);
+      return;
+    }
     final ok = await confirmDialog(context,
         title: 'Switch server?', message: 'You will need to log in on the new server.', confirm: 'Switch');
     if (!ok) return;
@@ -72,6 +78,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
           const _NavigationSection(),
+          const PhoneSection(),
           if (captureSupportedPlatform) const _ExpenseCaptureSection(),
           const SectionTitle('Family'),
           Card(
@@ -88,8 +95,8 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.currency_exchange),
                   title: const Text('Currency'),
-                  subtitle: Text('$currency${meta != null ? ' (${meta.symbol})' : ''} · amounts are entered in IDR '
-                      'and converted for display'),
+                  subtitle: Text('$currency${meta != null ? ' (${meta.symbol})' : ''} · totals are shown in this '
+                      'currency. Each entry can use its own.'),
                 ),
                 ListTile(
                   leading: const Icon(Icons.laptop_outlined),
@@ -104,6 +111,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const _MembersSection(),
           const _AccountSection(),
+          const SecuritySection(),
           const SectionTitle('Connection'),
           Card(
             child: ListTile(
@@ -282,7 +290,7 @@ class _AccountSection extends ConsumerWidget {
                   style: TextStyle(color: p.muted),
                 ),
               ),
-              ListTile(
+              if (me?.hasPassword ?? true) ListTile(
                 minVerticalPadding: 12,
                 leading: const Icon(Icons.lock_outline),
                 title: const Text('Change password'),

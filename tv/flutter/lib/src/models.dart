@@ -187,6 +187,7 @@ class TvData {
     required this.year,
     required this.month,
     required this.currency,
+    this.fxRate,
     required this.displayName,
     this.householdName,
     required this.report,
@@ -195,7 +196,8 @@ class TvData {
   });
 
   factory TvData.fromJson(Map<String, dynamic> j) {
-    final now = DateTime.now().toUtc();
+    final now = DateTime.now();
+    final rate = j['fx_rate'];
     final y = _int(j['year']);
     final m = _int(j['month']);
     final cur = _str(j['currency']).trim().toUpperCase();
@@ -205,6 +207,7 @@ class TvData {
       year: y > 0 ? y : now.year,
       month: (m >= 1 && m <= 12) ? m : now.month,
       currency: cur.isEmpty ? 'IDR' : cur,
+      fxRate: rate is num && rate > 0 ? rate.toDouble() : null,
       displayName: (name is String && name.trim().isNotEmpty) ? name.trim() : null,
       householdName: (family is String && family.trim().isNotEmpty) ? family.trim() : null,
       report: TvReport.fromJson(_map(j['report'])),
@@ -223,6 +226,7 @@ class TvData {
   final int year;
   final int month;
   final String currency;
+  final double? fxRate; // household's pinned rate (currency per 1 IDR)
   final String? displayName;
   final String? householdName; // family name; the header falls back to displayName
   final TvReport report;

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, choresApi, formatRupiah, notifySpendingChanged } from '../api'
+import { api, choresApi, formatRupiah, notifySpendingChanged, fromIDR, moneyCurrency } from '../api'
 import { useApi } from '../useApi'
 import { useAuth } from '../AuthContext.jsx'
 import { useToast, useHiddenIds } from '../Toast.jsx'
@@ -357,7 +357,7 @@ function ChoreModal({ chore, members, today, onClose, onSaved }) {
     title: chore?.title || '',
     description: chore?.description || '',
     points: chore?.points ?? 10,
-    reward: chore?.reward_amount ?? '',
+    reward: chore?.reward_amount != null ? fromIDR(chore.reward_amount) : '',
     mode: initialMode,
     member: chore?.member_id ?? (kids[0]?.id || members[0]?.id || ''),
     rotation: chore?.rotation_member_ids?.length > 1 ? chore.rotation_member_ids : kids.map(k => k.id),
@@ -395,8 +395,11 @@ function ChoreModal({ chore, members, today, onClose, onSaved }) {
     }
     setBusy(true)
     try {
-      if (editing) await choresApi.update(chore.id, payload)
-      else await choresApi.create(payload)
+      if (editing) {
+        const before = chore.reward_amount != null ? fromIDR(chore.reward_amount) || null : null
+        if (payload.reward_amount === before) delete payload.reward_amount
+        await choresApi.update(chore.id, { ...payload, ...moneyCurrency() })
+      } else await choresApi.create({ ...payload, ...moneyCurrency() })
       toast.success(editing ? `Saved "${form.title}"` : `Added "${form.title}"`)
       onSaved()
       onClose()

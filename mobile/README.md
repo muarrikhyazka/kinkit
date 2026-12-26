@@ -31,7 +31,8 @@ flutter run                                   # default server: http://10.0.2.2:
 flutter run --dart-define=KINKIT_BASE_URL=https://kinkit.example.com
 flutter test                                  # unit tests (models, money formatting, parsing)
 flutter analyze
-# Verified: flutter analyze (no issues) + flutter test (124 passing, incl. a widget test that drives every tab and the Settings members list and password dialog against a fake backend, a check that a wrong current password does not log the user out, notification parser cases, the captured-expenses review and failure flows and the town map tones) and `flutter build apk --debug` (compiles the Kotlin capture code) on Flutter 3.44 (ghcr.io/cirruslabs/flutter:stable). The listener itself has not been run on a device.
+# Verified on Flutter 3.44 (ghcr.io/cirruslabs/flutter:stable): analyze (no issues), 141 tests, Android release build.
+# Notifications, biometrics, Google sign-in and capture have not been run on a device; iOS has not been built.
 ```
 
 Running the backend locally for development: `docker compose up` in the repo
@@ -68,10 +69,10 @@ flutter build ipa --release --dart-define=KINKIT_BASE_URL=https://kinkit.example
 The app normalises the input (adds `https://` when no scheme is given, strips
 trailing `/` and `/api`).
 
-Plain-http servers are allowed (`usesCleartextTraffic` on Android,
-`NSAllowsArbitraryLoads` / `NSAllowsLocalNetworking` on iOS) because the app can
-connect to a backend on a local network during development. Remove those for
-https-only builds.
+Plain http is accepted only for the local network or a VPN (localhost, private
+and Tailscale IP ranges, `.local`/`.lan`/`.home`/`.internal`, single-label
+names). The app refuses `http://` to any other host, because Dart sockets ignore
+Android's cleartext policy (`usesCleartextTraffic` stays on for LAN servers).
 
 ### Auth & cookies
 
@@ -80,7 +81,8 @@ https-only builds.
   (`cookie_jar` + `dio_cookie_manager`) in the app's private support
   directory, so you stay logged in across restarts. Logout clears the jar.
 - SameSite does not affect native clients (there is no cross-site context).
-  The backend has no CSRF / Origin check, so no backend change is needed.
+  The backend's CSRF guard looks at `Sec-Fetch-Site`, which native clients don't send.
+- Two-step sign-in: a 401 with `two_factor_required` makes the login screen ask for a code (or recovery code).
 - **Secure flag**: the backend marks the cookie `Secure` when
   `COOKIE_SECURE=true` or `APP_BASE_URL` starts with `https://`. A Secure
   cookie is never sent over http, so if the server is configured that way
@@ -105,6 +107,8 @@ lib/
   screens/               login, home shell (bottom nav), today, reminders, chores, lists, meals, calendar (one screen each),
                          list detail, money (dashboard/spending/income/budget/goals tabs),
                          leaderboard (family_screen.dart), more, settings, captured expenses (Android)
+  notify/                local notifications for reminders and due bills
+  security/              app lock (PIN + biometrics), Google sign-in token
   capture/               Android notification capture: notification_parser.dart (pure Dart), capture_channel.dart
                          (MethodChannel `com.kinkit.mobile/capture`), capture_providers.dart
   game/                  Town map navigation (nav_mode.dart, town_map.dart, town_map_screen.dart)
@@ -150,31 +154,36 @@ for reduced motion (`MediaQuery.disableAnimations`).
 ### Money
 
 Amounts are stored by the backend as **whole IDR integers** (no minor units).
-Like the web's `formatRupiah`, the app converts IDR to the household currency
-(`currency` from `/api/me`) with the cached FX table from `/api/fx-rates` and
-prints `symbol + grouped digits` using that currency's locale via `intl`
-(`Rp1.250.000`, `$75`, `€1.234`). Unknown rates fall back to showing IDR.
-Amount inputs are entered in IDR (with web-style shorthand: `25k`, `2rb`,
-`1.5jt`), or in another currency picked in the Currency dropdown next to the
-amount (decimals allowed, up to 2). The server converts a foreign entry to IDR;
-the row keeps the IDR `amount` and shows the original under it (`USD $12.50`).
-Rows without a `currency` are IDR entries.
+The app converts IDR to the household currency with the household's pinned rate
+(`fx_rate` from `/api/me`, falling back to `/api/fx-rates`); without a rate it shows IDR.
+Amount inputs are in the household currency (IDR keeps the `25k` / `1.5jt` shorthand,
+other currencies allow decimals), and every money write sends `currency` when it
+isn't IDR, so the server converts. Spending and income can pick another currency
+per entry. Edit forms prefill the converted value and don't re-send an unchanged amount.
 
 ## Feature / API endpoint map
 
 | Feature | Screen | Endpoints |
 |---|---|---|
 | Log in / sign up / log out | Login, More | `POST /api/login` `{username, password}`, `POST /api/signup` `{email, password, display_name}`, `POST /api/logout`, `GET /api/me` |
+| Two-step code at login | Login | `POST /api/login` `{username, password, code?}` |
+| Google sign-in (Android, only when the server enables it) | Login | `GET /api/auth/config`, `POST /api/auth/google` `{credential, code?}` |
+| Two-step sign-in on/off, recovery codes, sign out everywhere | Settings > Security | `POST /api/me/2fa/setup`, `/enable`, `/disable`, `POST /api/me/sign-out-everywhere` |
+| Transfer family admin | Settings > Security (admin) | `GET /api/family`, `POST /api/family/transfer-admin` `{member_id, password\|credential}` |
+| Delete account (admin: whole household) | Settings > Security | `DELETE /api/me` `{password\|credential}` |
+| Bills and debts (list, add, edit, delete, pay, undo latest payment) | More > Bills and debts, Town map, Today | `GET/POST /api/bills`, `PATCH/DELETE /api/bills/{id}`, `GET/POST /api/bills/{id}/payments`, `DELETE /api/bills/{id}/payments/{pid}` |
+| Reminder and due-bill notifications (scheduled on the phone) | Settings > This phone, offer on Reminders | `GET /api/reminders/upcoming?days=14`, `GET /api/bills` |
+| App lock (PIN, optional biometrics) | Settings > This phone | Client-only |
 | Server check | Login | `GET /api/ping` |
-| Currency formatting | all | `GET /api/me` (currency), `GET /api/fx-rates` |
+| Currency formatting | all | `GET /api/me` (`currency`, `fx_rate`), `GET /api/fx-rates` |
 | Categories / income sources | Quick add, Budget | `GET /api/setup` |
 | Today | Today | `GET /api/today` (greeting + sections; item actions call the reminder/chore endpoints below), `GET /api/spending?year&month&per_page`, `GET /api/report/{y}/{m}`, `GET /api/gamification` |
 | Dashboard (month summary) | Money > Dashboard | `GET /api/report/{y}/{m}`, `GET /api/report/month-compare/{y}/{m}`, `GET /api/spending?year&month&page&per_page` |
 | Spending list / delete / check | Money > Spending | `GET /api/spending`, `DELETE /api/spending/{id}`, `PATCH /api/spending/{id}` `{checked}` |
 | Quick add spending | FAB sheet | `POST /api/spending` `{tx_date, description, category, amount, source: "mobile", client_id}` plus optional `currency` (ISO code; absent = IDR, otherwise `amount` is in that currency with up to 2 decimals) |
 | Income list / add / delete | Money > Income, FAB sheet | `GET /api/income?year&month`, `POST /api/income` `{tx_date, amount, source_id, description, client_id}` plus the same optional `currency` as spending, `DELETE /api/income/{id}` |
-| Budget (read + edit) | Money > Budget | `GET /api/budgeting/{year}`, `GET /api/budgeting/{year}/actuals`, `POST /api/budgeting/income` `{year, month, source_id, amount}`, `POST /api/budgeting/expense` `{year, month, category_id, amount}` |
-| Goals + contribute | Money > Goals | `GET /api/goals`, `POST /api/goals`, `POST /api/goals/{id}/contribute` `{amount}` (negative = withdraw), `DELETE /api/goals/{id}` |
+| Budget (read + edit) | Money > Budget | `GET /api/budgeting/{year}`, `GET /api/budgeting/{year}/actuals`, `POST /api/budgeting/income` `{year, month, source_id, amount, currency?}`, `POST /api/budgeting/expense` `{year, month, category_id, amount, currency?}` |
+| Goals + contribute | Money > Goals | `GET /api/goals`, `POST /api/goals`, `POST /api/goals/{id}/contribute` `{amount, currency?}` (negative = withdraw; `POST /api/goals` takes `currency?` too), `DELETE /api/goals/{id}` |
 | Leaderboard (points, levels, badges) | More > Family > Leaderboard (web: `/family`) | `GET /api/gamification` |
 | Members (read-only list) and change password | Settings > Members, Settings > Your account > Change password (web: `/settings/members`, `/settings/account`) | `GET /api/family`, `POST /api/me/password` `{current_password, new_password}` (a wrong current password is a 401 that the client shows inline instead of logging out) |
 | Expense capture from notifications (Android only) | Settings > Expense capture, More > Captured expenses | Reads notifications on the phone (no endpoint). Each expense the user reviews and saves: `POST /api/spending` `{tx_date, description, category, amount, source: "notification", client_id: "notif-<hash>"}` |
@@ -182,7 +191,7 @@ Rows without a `currency` are IDR entries.
 | Points / streak / level / badges | App bar chip (`Lv N` + points + streak, thin progress to next level), Today + Leaderboard level card (hexagon, title, XP bar from `member.level_floor` to `next_level_at`, "N pts to Level X"), Leaderboard badges grouped by `category` (money / habits / home / levels) with `tier` medal colours (bronze / silver / gold), locked badges show `progress/target` | `GET /api/gamification` (`member.level_number` 1..50, `level_floor`, `next_level_at`; `badges[]` `{key,name,description,category,tier,target,progress,earned,earned_at}`; all fields optional so older servers still render) |
 | Reminders (household categories, every N weeks/months, template gallery in the create sheet) | Reminders (bottom bar; web: `/reminders`) | `GET /api/reminders/upcoming?days=7`, `GET /api/reminders` (rows include `interval`), `PATCH /api/reminders/{id}` `{active}`, `DELETE /api/reminders/{id}`, `POST /api/reminders/occurrences/{id}/done`, `POST /api/reminders/occurrences/{id}/snooze` `{minutes}` or `{until: "tomorrow"}`, `POST /api/reminders` `{title, kind, start_date, time_of_day, category, notes, weekdays?, day_of_month?, interval, assignee_id?}`, `GET /api/family` (who-is-it-for picker) |
 | Chores | Chores (bottom bar; More > Family > Chores; web: `/chores`) | `GET /api/chores/today`, `POST /api/chores/{instanceId}/complete` / `approve` / `reject` / `undo` `{note}` |
-| Shopping lists | More > Family > Lists (web: `/lists`) | `GET /api/lists`, `POST /api/lists` `{name}` (emoji sent empty), `GET /api/lists/{id}`, `POST /api/lists/{id}/items` `{text}`, `PATCH /api/lists/{id}/items/{itemId}` `{checked}`, `DELETE /api/lists/{id}/items/{itemId}`, `POST /api/lists/{id}/clear-checked`, `POST /api/lists/{id}/finish` `{client_id, total_amount}` (finish shopping -> spending) |
+| Shopping lists | More > Family > Lists (web: `/lists`) | `GET /api/lists`, `POST /api/lists` `{name}` (emoji sent empty), `GET /api/lists/{id}`, `POST /api/lists/{id}/items` `{text}`, `PATCH /api/lists/{id}/items/{itemId}` `{checked}`, `DELETE /api/lists/{id}/items/{itemId}`, `POST /api/lists/{id}/clear-checked`, `POST /api/lists/{id}/finish` `{client_id, total_amount, currency?}` (finish shopping -> spending) |
 | Meal plan + must-use ingredients | More > Family > Meals (web: `/meals`) | `GET /api/meal-plan` (`?week=this` for this week), `GET /api/meal-plan/ingredients`, `POST /api/meal-plan/ingredients` `{name}`, `DELETE /api/meal-plan/ingredients/{id}` |
 | Calendar (activities + reminders overlay): month grid, selected-day list, 30-day agenda; owner/parent add, edit, delete (this one / series) | More > Family > Calendar (web: `/calendar`; the web also has week and day hour grids) | `GET /api/calendar?from&to[&include=activities\|reminders]`, `POST /api/activities` `{title, start_date, end_date, all_day, start_time, end_time, repeat, interval, weekdays, until_date, attendee_ids, location, notes, color}`, `PATCH /api/activities/{id}`, `DELETE /api/activities/{id}[?on=YYYY-MM-DD]`, `GET /api/family` (who-is-it-for picker) |
 | Reminders as a month calendar | Reminders > Calendar segment | `GET /api/calendar?include=reminders`, then the reminder done/snooze endpoints above |
@@ -211,7 +220,7 @@ saved automatically.
   parses. A notification that has a currency amount the parser cannot read is kept and listed as
   "Amount unclear"; its review sheet opens with an empty amount. Money-in notifications can only
   be dismissed. A notification in another currency (SGD, MYR, USD, EUR, GBP) is shown with a
-  warning and the amount field starts empty, because amounts are entered in IDR.
+  note and the amount field starts empty; type it in that currency and the server converts it.
 - If the Android side fails (status, list, dismiss, switch), the screens say so with a Retry or
   next step instead of showing an empty list or "Dismissed".
 - Logging out switches capture off and deletes the queued notifications on this phone.
@@ -221,9 +230,26 @@ saved automatically.
 - Adds no Flutter package and no `QUERY_ALL_PACKAGES` permission. The app name comes from the
   notification's own `android.appInfo`, then a PackageManager lookup, then the package name.
 
+### Notifications and app lock
+
+- Notifications are local: the app schedules the next reminders assigned to you (or to nobody) and
+  unpaid bills (09:00 on the due date) when it opens, resumes or changes something. There is no push,
+  so a reminder someone else creates arrives only after this phone has opened Kinkit since. At most 50
+  are queued. Logging out cancels them. Android uses inexact alarms (no exact-alarm permission), so
+  one can arrive a few minutes late; they are restored after a reboot.
+- App lock covers the screen on start and after 60 seconds in the background. Five wrong PINs, or
+  "Forgot PIN", sign out. The PIN is salted and hashed in secure storage and removed on logout.
+
+### Google sign-in setup (Android)
+
+Set `GOOGLE_CLIENT_ID` (a web client) on the server, and in the same Google Cloud project add an
+Android OAuth client for `com.kinkit.mobile` with the SHA-1 of the key that signed the APK. No config
+file is needed in the app. iOS is not offered (it needs a build-time URL scheme); use email and password.
+
 ### Web-only for now (intentionally not on the phone yet)
 
-- Exports (CSV, Excel, JSON backup: `GET /api/export/*`); the phone app points people to the web.
+- Exports (CSV, Excel, JSON backup: `GET /api/export/*`) and restoring a JSON backup (`POST /api/import/all`); the phone has no file import/export.
+- Connecting or disconnecting Google on an existing login.
 - Meal plan chat-post schedule (`GET/PUT /api/meal-plan/schedule`) and the chat bot keyword list (Settings > Chat keywords, `/api/bot-keywords`): parent settings, web only
 - Creating/editing chore definitions and schedules, chore photo proof
   (chores that require a photo are shown with a camera hint), staples,

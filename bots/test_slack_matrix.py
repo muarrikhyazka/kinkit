@@ -203,5 +203,16 @@ class Multiplexer(unittest.TestCase):
         self.assertEqual(ch.integration_signature(a), ch.integration_signature({**a, "account_id": 2}))
 
 
+class PublicAddresses(unittest.TestCase):
+    def test_private_blocked(self):
+        for a in ("127.0.0.1", "10.0.0.5", "192.168.1.1", "172.20.0.2", "169.254.169.254", "100.64.0.1", "::1", "fd00::1",
+                  "::ffff:127.0.0.1", "0.0.0.0"):
+            self.assertFalse(ch.public_address(a), a)
+        self.assertTrue(ch.public_address("1.1.1.1"))
+        self.assertTrue(ch.blocked_ip_literal("http://[::1]:8008"))
+        self.assertTrue(ch.blocked_ip_literal("http://10.1.2.3"))
+        self.assertFalse(ch.blocked_ip_literal("https://matrix.org"))
+
+
 if __name__ == "__main__":
     unittest.main()

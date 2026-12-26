@@ -88,7 +88,11 @@ func sendSlackOrMatrix(ctx context.Context, platform, token, chatID string, msg 
 		return fmt.Errorf("%s: build request failed", platform)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := alertHTTPClient.Do(req)
+	client := alertHTTPClient
+	if platform == "matrix" {
+		client = matrixHTTPClient
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		var ue *url.Error
 		if errors.As(err, &ue) {

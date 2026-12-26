@@ -1,14 +1,32 @@
 const BASE = '/api'
 
-async function req(path, opts = {}) {
+// Fired when the server says the session is gone, so the app can go to Log in.
+export const SESSION_EXPIRED = 'kinkit:session-expired'
+// 401 on these means "wrong password" or "bad TV link", not an expired session.
+const OWN_401 = /^\/(login|signup|logout|me\/password|auth\/|tv\/)/
+
+// Identical writes that are still in flight share one request (double clicks).
+const inFlight = new Map()
+
+function req(path, opts = {}) {
+  if (!opts.method || opts.method === 'GET') return send(path, opts)
+  const key = `${opts.method} ${path} ${opts.body || ''}`
+  if (!inFlight.has(key)) inFlight.set(key, send(path, opts).finally(() => inFlight.delete(key)))
+  return inFlight.get(key)
+}
+
+async function send(path, opts) {
   const res = await fetch(BASE + path, {
     credentials: 'include',
     headers: opts.body ? { 'Content-Type': 'application/json' } : undefined,
+    // lets a deferred delete finish while the page is closing
+    keepalive: opts.method === 'DELETE',
     ...opts,
   })
   let data = null
   try { data = await res.json() } catch { /* no body */ }
   if (!res.ok) {
+    if (res.status === 401 && !OWN_401.test(path)) window.dispatchEvent(new Event(SESSION_EXPIRED))
     // `status` lets callers tell client errors (4xx: bad input, don't retry)
     // from server errors (5xx) and network failures (no status at all).
     const err = new Error(data?.error || `HTTP ${res.status}`)
@@ -38,7 +56,29 @@ export function onSpendingChanged(cb) {
 
 export const api = {
   ping: () => req('/ping'),
-  login: (username, password) => req('/login', { method: 'POST', body: JSON.stringify({ username, password }) }),
+  login: (username, password, code) => req('/login', { method: 'POST', body: JSON.stringify({ username, password, code: code || undefined }) }),
+  // --- account security ---
+  authConfig: () => req('/auth/config'),
+  googleLogin: (credential, code) => req('/auth/google', { method: 'POST', body: JSON.stringify({ credential, code: code || undefined }) }),
+  googleConnect: (credential, password) => req('/me/google', { method: 'POST', body: JSON.stringify({ credential, password }) }),
+  googleDisconnect: () => req('/me/google', { method: 'DELETE' }),
+  setup2FA: (proof) => req('/me/2fa/setup', { method: 'POST', body: JSON.stringify(proof) }),
+  enable2FA: (code) => req('/me/2fa/enable', { method: 'POST', body: JSON.stringify({ code }) }),
+  disable2FA: (proof) => req('/me/2fa/disable', { method: 'POST', body: JSON.stringify(proof) }),
+  signOutEverywhere: () => req('/me/sign-out-everywhere', { method: 'POST' }),
+  deleteMe: (proof) => req('/me', { method: 'DELETE', body: JSON.stringify(proof) }),
+  transferAdmin: (payload) => req('/family/transfer-admin', { method: 'POST', body: JSON.stringify(payload) }),
+  requestPasswordReset: (email) => req('/password-reset/request', { method: 'POST', body: JSON.stringify({ email }) }),
+  confirmPasswordReset: (token, new_password) => req('/password-reset/confirm', { method: 'POST', body: JSON.stringify({ token, new_password }) }),
+  verifyEmail: (token) => req(`/verify-email?token=${encodeURIComponent(token)}`),
+  // --- bills and debts ---
+  bills: () => req('/bills'),
+  addBill: (payload) => req('/bills', { method: 'POST', body: JSON.stringify(payload) }),
+  updateBill: (id, payload) => req(`/bills/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteBill: (id) => req(`/bills/${id}`, { method: 'DELETE' }),
+  billPayments: (id) => req(`/bills/${id}/payments`),
+  payBill: (id, payload) => req(`/bills/${id}/payments`, { method: 'POST', body: JSON.stringify(payload) }),
+  undoBillPayment: (id, pid) => req(`/bills/${id}/payments/${pid}`, { method: 'DELETE' }),
   signup: (email, password, display_name) => req('/signup', { method: 'POST', body: JSON.stringify({ email, password, display_name }) }),
   logout: () => req('/logout', { method: 'POST' }),
   me: () => req('/me'),
@@ -119,7 +159,7 @@ export const api = {
   addGoal: (payload) => req('/goals', { method: 'POST', body: JSON.stringify(payload) }),
   updateGoal: (id, payload) => req(`/goals/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deleteGoal: (id) => req(`/goals/${id}`, { method: 'DELETE' }),
-  contributeGoal: (id, amount) => req(`/goals/${id}/contribute`, { method: 'POST', body: JSON.stringify({ amount }) }),
+  contributeGoal: (id, amount) => req(`/goals/${id}/contribute`, { method: 'POST', body: JSON.stringify({ amount, ...moneyCurrency() }) }),
   budgetActuals: (year) => req(`/budgeting/${year}/actuals`),
   alertSettings: () => req('/alerts/settings'),
   updateAlertSettings: (payload) => req('/alerts/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
@@ -139,10 +179,26 @@ const CURRENCY_META = {
   JPY: { symbol: '\u00a5', locale: 'ja-JP' }, AUD: { symbol: 'A$', locale: 'en-AU' },
   INR: { symbol: '\u20b9', locale: 'en-IN' },
 }
-export function setCurrency(code) {
+// The household rate from /api/me is pinned, so budgets and goals don't drift with daily rates.
+let _pinned = null
+export function setCurrency(code, pinnedRate) {
   const meta = CURRENCY_META[code] || CURRENCY_META.IDR
   _currency = { code: code || 'IDR', ...meta }
+  _pinned = pinnedRate > 0 ? pinnedRate : null
 }
+// Household units per 1 IDR, or null when unknown.
+function householdRate() {
+  if (_currency.code === 'IDR') return 1
+  return _pinned ?? _fxRates[_currency.code] ?? null
+}
+/** True when money fields are typed and shown in a non-IDR household currency. */
+export const inForeignHousehold = () => _currency.code !== 'IDR' && householdRate() != null
+/** Stored IDR -> the number a form field holds. */
+export const fromIDR = n => (inForeignHousehold() ? Math.round(Number(n || 0) * householdRate() * 100) / 100 : Number(n || 0))
+/** A form field's number -> stored IDR, for updating totals locally. */
+export const toIDR = n => (inForeignHousehold() ? Math.round(Number(n || 0) / householdRate()) : Number(n || 0))
+/** Spread into every money write so the server knows what unit the numbers are in. */
+export const moneyCurrency = () => (inForeignHousehold() ? { currency: _currency.code } : {})
 export function getCurrency() {
   return _currency.code
 }
@@ -167,17 +223,20 @@ export async function fetchFxRates() {
 }
 export function formatRupiah(n) {
   const idr = Number(n) || 0
-  const rate = _fxRates[_currency.code] ?? (_currency.code === 'IDR' ? 1 : null)
+  const rate = householdRate()
   // ponytail: no rate cached/fetched yet (or code unknown) -> show as IDR rather than a wrong number
-  const v = Math.round(rate != null ? idr * rate : idr)
-  const symbol = rate != null ? _currency.symbol : CURRENCY_META.IDR.symbol
-  const locale = rate != null ? _currency.locale : CURRENCY_META.IDR.locale
-  return symbol + v.toLocaleString(locale)
+  const meta = rate != null ? _currency : CURRENCY_META.IDR
+  const cents = rate != null && !WHOLE_UNIT_CURRENCIES.includes(_currency.code)
+  const v = cents ? Math.round(idr * rate * 100) / 100 : Math.round(rate != null ? idr * rate : idr)
+  return meta.symbol + v.toLocaleString(meta.locale, Number.isInteger(v) ? undefined : { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 export const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-// "Today" in UTC as YYYY-MM-DD - computed at call time, never at module load.
-export const todayISO = () => new Date().toISOString().slice(0, 10)
+// Today on this device as YYYY-MM-DD (same as the phone app). Computed at call time.
+export const todayISO = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export const MONTH_NAMES = ['January','February','March','April','May','June','July','August','September','October','November','December']
 
@@ -188,6 +247,7 @@ async function upload(path, formData, method = 'POST') {
   let data = null
   try { data = await res.json() } catch { /* no body */ }
   if (!res.ok) {
+    if (res.status === 401) window.dispatchEvent(new Event(SESSION_EXPIRED))
     const err = new Error(data?.error || `HTTP ${res.status}`)
     err.status = res.status
     err.data = data
@@ -196,6 +256,13 @@ async function upload(path, formData, method = 'POST') {
   return data
 }
 export const dataApi = {
+  // fields: { replace: 'true', password | credential }
+  restore: (file, fields) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    for (const [k, v] of Object.entries(fields)) if (v) fd.append(k, v)
+    return upload('/import/all', fd)
+  },
   // format: 'csv' or 'xlsx'
   exportSpendingUrl: (from, to, format = 'csv') => {
     const p = new URLSearchParams()

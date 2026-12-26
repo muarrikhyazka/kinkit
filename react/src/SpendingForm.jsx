@@ -122,7 +122,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
     try {
       const { amount } = await readAmountFromImage(file, p => patchByKey({ ocr: `Reading... ${Math.round(p * 100)}%` }))
       if (amount) {
-        patchByKey({ amount, ocr: '', error: '' })
+        patchByKey({ amount: isForeign(rows[i]) ? String(amount) : Math.round(amount), ocr: '', error: '' })
         const shown = isForeign(rows[i]) ? formatOriginal(amount, rows[i].currency) : formatRupiah(amount)
         toast.info(`Amount read from receipt: ${shown}. Please double-check it.`)
       } else {

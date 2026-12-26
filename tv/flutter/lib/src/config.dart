@@ -160,6 +160,10 @@ PairingParseResult parsePairing(String serverInput, String tokenInput) {
   if (server == null || server.isEmpty) {
     return const PairingParseResult.fail('Enter the server address (or paste the full TV link).');
   }
+  final uri = Uri.parse(server);
+  if (uri.scheme == 'http' && !_looksLocalHost(uri.host)) {
+    return const PairingParseResult.fail('Use https:// for this server. Plain http is only for a home network.');
+  }
   if (token == null || token.isEmpty) {
     return const PairingParseResult.fail('Enter the TV token (or paste the full TV link).');
   }

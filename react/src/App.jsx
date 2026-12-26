@@ -9,6 +9,7 @@ import { SkeletonPage } from './Skeleton.jsx'
 import Layout from './Layout.jsx'
 import Login from './pages/Login.jsx'
 import TVView from './pages/TVView.jsx'
+import ResetPassword, { VerifyEmail } from './pages/ResetPassword.jsx'
 import { APP_ROUTES, LEGACY_REDIRECTS, canSee } from './routes.jsx'
 import TabbedSection from './TabbedSection.jsx'
 
@@ -49,6 +50,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/tv" element={<TVRoute />} />
       <Route path="/docs" element={<Suspense fallback={null}><DocsLayout /></Suspense>} />
       <Route path="/docs/:slug" element={<Suspense fallback={null}><DocsLayout /></Suspense>} />

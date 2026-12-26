@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../api/models.dart';
+import '../notify/reminder_notifications.dart';
 import '../state/data_providers.dart';
 import '../state/providers.dart';
 import '../theme.dart';
@@ -80,6 +81,7 @@ class _RemindersTabState extends ConsumerState<RemindersTab> {
           : null,
       body: Column(
         children: [
+          const NotifyPromptCard(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
             child: SegmentedButton<int>(

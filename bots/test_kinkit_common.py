@@ -32,6 +32,38 @@ class ParseSpending(unittest.TestCase):
         self.assertEqual([g[1] for g in got], ["makan", "bakso"])
 
 
+class Currency(unittest.TestCase):
+    def test_foreign_amounts(self):
+        for text, want in (("lunch 12.50", 12.5), ("lunch 12,50", 12.5), ("lunch $12.50", 12.5), ("12.50 lunch", 12.5),
+                           ("$7 lunch", 7), ("rent 1,200", 1200), ("rent 1.200", 1200), ("rent 1,234.56", 1234.56),
+                           ("car 2k", 2000), ("lunch 12", 12)):
+            self.assertEqual(kc.parse_spending(text, {}, "USD")[0], want, text)
+        self.assertIsNone(kc.parse_spending("2 more to go", {}, "USD"))
+
+    def test_idr_unchanged(self):
+        self.assertEqual(kc.parse_spending("lunch 12.500", {})[0], 12500)
+        self.assertEqual(kc.parse_spending("lunch 12.50", {})[0], 1250)
+        self.assertIsNone(kc.parse_spending("lunch $12", {}))
+
+    def test_format(self):
+        cfg = {"currency": "USD", "fx_rate": 0.0000625}
+        self.assertEqual(kc.format_idr(200000, cfg), "$12.50")
+        self.assertEqual(kc.format_idr(50000, {}), "Rp50.000")
+        self.assertEqual(kc.format_idr(50000, {"currency": "USD"}), "Rp50.000")
+        self.assertEqual(kc.format_local(1500, "JPY"), "\u00a51,500")
+
+
+class Unlinked(unittest.TestCase):
+    def test_only_help_link_about(self):
+        def run(cmd):
+            return asyncio.run(kc.run_in_chat("tok", "telegram:1", cmd, "", "", 42))[0]
+        for cmd in ("recent", "today", "buy", "fix", "schedule", "menu", "list"):
+            self.assertEqual(run(cmd), kc.unlinked_notice(42), cmd)
+        self.assertEqual(run("about"), kc.ABOUT_TEXT)
+        self.assertIn("42", run("bantuan"))
+        self.assertIn("Usage: /link", run("link"))
+
+
 class Commands(unittest.TestCase):
     def test_split_command(self):
         self.assertEqual(kc.split_command("/remind tomorrow 8am x"), ("remind", "tomorrow 8am x"))
@@ -183,6 +215,17 @@ class Flows(unittest.TestCase):
         self.assertEqual(self.fake.calls[-1][3], {"week": "this"})
         self.run_async(kc.run_command("tok", None, "jadwal", "meal jumat 06:00"))
         self.assertEqual(self.fake.calls[-1][1:3], ("/api/bot/meal-schedule", {"enabled": True, "days": [5], "time": "06:00", "start_date": ""}))
+
+
+class Hardening(unittest.TestCase):
+    def test_comma_thousands(self):
+        self.assertEqual(kc.parse_spending("lunch 50,000", {}), (50000, "lunch", None))
+        self.assertEqual(kc.parse_spending("kontrakan 1,5jt", {}), (1500000, "kontrakan", None))
+
+    def test_tokens_redacted_from_logs(self):
+        url = "POST https://api.telegram.org/bot123456789:" + "A" * 35 + "/getUpdates"
+        self.assertNotIn("AAAA", kc.redact(url))
+        self.assertNotIn("secret", kc.redact("token xapp-1-secret"))
 
 
 if __name__ == "__main__":

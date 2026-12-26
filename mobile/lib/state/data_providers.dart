@@ -94,6 +94,11 @@ final listDetailProvider = FutureProvider.autoDispose.family<ListDetail, int>((r
   return ref.watch(apiProvider).listDetail(id);
 });
 
+final billsProvider = FutureProvider.autoDispose<List<Bill>>((ref) {
+  _member(ref);
+  return ref.watch(apiProvider).bills();
+});
+
 /// After a chore / reminder / list change (they all feed Today).
 void invalidateHome(WidgetRef ref) {
   ref.invalidate(calendarProvider);

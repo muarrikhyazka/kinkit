@@ -35,6 +35,7 @@ export default function Admin() {
   }
 
   function remove(row) {
+    if (!window.confirm(`Delete ${row.email} and everything in that household? This can't be recovered.`)) return
     hide(row.id)
     toast.undoable({
       message: `Deleted account "${row.email}" and all its data`,
@@ -73,7 +74,7 @@ export default function Admin() {
                   <td data-label="Transactions">{r.spending_count}</td>
                   <td data-label="Members">{r.member_count ?? 1}</td>
                   <td data-label="Integrations">{r.integration_count}</td>
-                  <td data-label="Admin"><input type="checkbox" aria-label={`Admin: ${r.email}`} checked={!!r.is_admin} onChange={() => update(r, { is_admin: !r.is_admin })} /></td>
+                  <td data-label="Admin"><input type="checkbox" aria-label={`Admin: ${r.email}`} checked={!!r.is_admin} onChange={() => { if (window.confirm(`${r.is_admin ? 'Remove' : 'Give'} platform admin rights ${r.is_admin ? 'from' : 'to'} ${r.email}?`)) update(r, { is_admin: !r.is_admin }) }} /></td>
                   <td data-label="Status">
                     <button className={r.is_disabled ? 'secondary' : ''} onClick={() => update(r, { is_disabled: !r.is_disabled })} aria-label={`${r.is_disabled ? 'Enable' : 'Disable'} ${r.email}`}>
                       {r.is_disabled ? 'Disabled' : 'Active'}

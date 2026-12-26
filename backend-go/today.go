@@ -259,10 +259,7 @@ func todayBudgetProvider(ctx context.Context, app *App, aid int64, m memberInfo,
 	}
 	var currency string
 	_ = app.DB.QueryRow(ctx, "SELECT COALESCE(currency,'IDR') FROM users WHERE id=$1", aid).Scan(&currency)
-	var rates map[string]float64
-	if c := loadFxCacheFile(fxCachePath()); c != nil {
-		rates = c.Rates
-	}
+	rates := app.ratesFor(ctx, aid)
 	f := func(v int64) string { return formatAlertAmount(v, currency, rates) }
 	sec := &TodaySection{Key: "budget", Title: "Budget", Items: []TodayItem{}}
 	if budget > 0 {

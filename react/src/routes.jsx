@@ -15,6 +15,7 @@ import Account from './pages/Account.jsx'
 import ImportExport from './pages/ImportExport.jsx'
 import DisplaySettings from './pages/DisplaySettings.jsx'
 import Today from './pages/Today.jsx'
+import Bills from './pages/Bills.jsx'
 import Reminders from './pages/Reminders.jsx'
 import Chores from './pages/Chores.jsx'
 import Lists from './pages/Lists.jsx'
@@ -24,7 +25,7 @@ import Calendar from './pages/Calendar.jsx'
 import Widgets from './pages/Widgets.jsx'
 import GameWorld from './game/GameWorld.jsx'
 import { IconGoal } from './moneyIcons.jsx'
-import { IconDashboard, IconBudget, IconSpending, IconSetup, IconShield, IconToday, IconChores, IconList, IconMeals, IconBell, IconCalendar, IconWidgets, IconLeaderboard, IconMap } from './icons.jsx'
+import { IconDashboard, IconBudget, IconSpending, IconSetup, IconShield, IconToday, IconChores, IconList, IconMeals, IconBell, IconCalendar, IconWidgets, IconLeaderboard, IconMap, IconBills } from './icons.jsx'
 
 /**
  * SINGLE SOURCE OF TRUTH for in-app pages. App.jsx builds the <Route>s from
@@ -69,6 +70,7 @@ export const APP_ROUTES = [
     ],
   },
   { path: 'budget', label: 'Budget', Icon: IconBudget, Component: Budgeting, area: 'tenant', mobile: 'more', roles: READERS, group: 'Money' },
+  { path: 'bills', label: 'Bills', Icon: IconBills, Component: Bills, area: 'tenant', mobile: 'more', group: 'Money' },
   {
     path: 'savings', label: 'Savings', Icon: IconGoal, area: 'tenant', mobile: 'more', roles: READERS, group: 'Money',
     tabs: [

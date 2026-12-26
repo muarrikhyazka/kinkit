@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { dataApi, formatRupiah, notifySpendingChanged } from '../api'
+import { api, dataApi, formatRupiah, notifySpendingChanged, currencyOptions } from '../api'
+import { useAuth } from '../AuthContext.jsx'
+import { householdCurrency } from '../CurrencyAmount.jsx'
+import Proof, { hasProof } from '../Proof.jsx'
 import { useApi, useSetup } from '../useApi'
 import { useToast } from '../Toast.jsx'
 import PageHeader from '../PageHeader.jsx'
@@ -45,9 +48,11 @@ function ExportCard() {
 function ImportWizard({ onImported }) {
   const toast = useToast()
   const { categories } = useSetup()
+  const { user } = useAuth()
+  const [currency, setFileCurrency] = useState(() => householdCurrency(user))
   const [file, setFile] = useState(null)
   const [preset, setPreset] = useState('generic')
-  const [year, setYear] = useState(() => new Date().getUTCFullYear())
+  const [year, setYear] = useState(() => new Date().getFullYear())
   const [dateOrder, setDateOrder] = useState('')
   const [decimal, setDecimal] = useState('')
   const [userMapping, setUserMapping] = useState(null) // null = auto-detect
@@ -61,7 +66,7 @@ function ImportWizard({ onImported }) {
   const presets = useApi(() => dataApi.importPresets(), [])
 
   function options(over = {}) {
-    const o = { preset, default_year: Number(year) || undefined, date_order: dateOrder || undefined, decimal: decimal || undefined, ...over }
+    const o = { preset, default_year: Number(year) || undefined, date_order: dateOrder || undefined, decimal: decimal || undefined, currency: currency === 'IDR' ? undefined : currency, ...over }
     const m = over.mapping !== undefined ? over.mapping : userMapping
     if (m) o.mapping = m
     else delete o.mapping
@@ -178,6 +183,12 @@ function ImportWizard({ onImported }) {
               <span className="muted">Format</span>
               <select value={preset} onChange={e => changePreset(e.target.value)}>
                 {(presets.data || [{ id: 'generic', label: 'Generic' }]).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+              </select>
+            </label>
+            <label className="field-stack">
+              <span className="muted">Amounts in the file are in</span>
+              <select value={currency} onChange={e => { setFileCurrency(e.target.value); if (file) runPreview(file, { currency: e.target.value === 'IDR' ? undefined : e.target.value }) }}>
+                {currencyOptions().map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </label>
             <label className="field-stack">
@@ -322,6 +333,55 @@ function RecentImports({ refreshKey }) {
   )
 }
 
+const RESTORED = 'spending, income, budgets, assets, goals, bills, reminders, chores, shopping lists, calendar activities and chat keywords'
+
+function RestoreCard({ onRestored }) {
+  const { user } = useAuth()
+  const toast = useToast()
+  const config = useApi(() => api.authConfig(), [])
+  const [file, setFile] = useState(null)
+  const [proof, setProof] = useState({})
+  const [sure, setSure] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  if (user?.role && user.role !== 'owner') return null
+
+  async function submit(e) {
+    e.preventDefault()
+    setError('')
+    if (file.size > 10 * 1024 * 1024) { setError('File too large (max 10 MB).'); return }
+    setBusy(true)
+    try {
+      await dataApi.restore(file, { ...proof, replace: 'true' })
+      toast.success('Backup restored')
+      setProof({})
+      setSure(false)
+      notifySpendingChanged()
+      onRestored()
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="card">
+      <h2>Restore a backup</h2>
+      <p>Choose a full backup (JSON) made by Kinkit. It <strong>replaces</strong> your {RESTORED}.</p>
+      <ul className="guide-list">
+        <li>Receipt photos of the replaced entries and past chore history are deleted.</li>
+        <li>Not restored: logins, settings, bots, points, meal proposals, dashboards and widget screens.</li>
+      </ul>
+      <form className="family-form" onSubmit={submit}>
+        {error && <div className="error-box" role="alert">{error}</div>}
+        <label>Backup file<input type="file" accept=".json,application/json" onChange={e => setFile(e.target.files?.[0] || null)} required /></label>
+        <Proof hasPassword={user?.has_password} clientId={config.data?.google_client_id} value={proof} onChange={setProof} />
+        <label className="checkbox-label">
+          <input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> Replace my current data with this backup
+        </label>
+        <div><button type="submit" className="danger" disabled={busy || !file || !sure || !hasProof(proof)}>{busy ? 'Restoring...' : 'Restore backup'}</button></div>
+      </form>
+    </div>
+  )
+}
+
 export default function ImportExport() {
   const [refresh, setRefresh] = useState(0)
   return (
@@ -330,6 +390,7 @@ export default function ImportExport() {
       <ExportCard />
       <ImportWizard onImported={() => setRefresh(k => k + 1)} />
       <RecentImports refreshKey={refresh} />
+      <RestoreCard onRestored={() => setRefresh(k => k + 1)} />
       <TVTokens />
     </div>
   )

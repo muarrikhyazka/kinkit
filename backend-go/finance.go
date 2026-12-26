@@ -39,8 +39,8 @@ func RegisterFinanceRoutes(r chi.Router, app *App) {
 	r.Get("/report/weekly/{year}/{month}", app.handleWeeklyReport)
 
 	r.Get("/budgeting/{year}", app.handleGetBudgeting)
-	r.Post("/budgeting/income", app.handleSetBudgetIncome)
-	r.Post("/budgeting/expense", app.handleSetBudgetExpense)
+	r.Post("/budgeting/income", app.moneyIn(app.handleSetBudgetIncome, "amount"))
+	r.Post("/budgeting/expense", app.moneyIn(app.handleSetBudgetExpense, "amount"))
 
 	r.Get("/spending", app.handleListSpending)
 	r.Post("/spending", app.handleAddSpending)
@@ -48,10 +48,10 @@ func RegisterFinanceRoutes(r chi.Router, app *App) {
 	r.Patch("/spending/{sid}", app.handleUpdateSpending)
 
 	r.Get("/assets", app.handleGetAssets)
-	r.Post("/assets", app.handleAddAsset)
-	r.Patch("/assets/{aid}", app.handleUpdateAsset)
+	r.Post("/assets", app.moneyIn(app.handleAddAsset, "value"))
+	r.Patch("/assets/{aid}", app.moneyIn(app.handleUpdateAsset, "value"))
 	r.Delete("/assets/{aid}", app.handleDeleteAsset)
-	r.Post("/assets/target", app.handleSetAssetTarget)
+	r.Post("/assets/target", app.moneyIn(app.handleSetAssetTarget, "target_value"))
 
 	r.Get("/report/year/{year}", app.handleReportYear)
 	r.Get("/report/month-compare/{year}/{month}", app.handleReportMonthCompare)

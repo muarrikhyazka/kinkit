@@ -269,12 +269,14 @@ class _ReviewSheet extends ConsumerStatefulWidget {
 class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _description = TextEditingController(text: widget.capture.parsed.merchant);
-  // A foreign-currency or unreadable amount is never pre-filled: the field takes IDR.
+  // A foreign or unreadable amount is never pre-filled: the parser rounds to whole units.
   late final TextEditingController _amount = TextEditingController(
       text: widget.capture.parsed.currency == 'IDR' && widget.capture.parsed.amountKnown
           ? '${widget.capture.parsed.amount}'
           : '');
   late DateTime _date = widget.capture.item.postedAt;
+  late final String _currency =
+      currencyMeta.containsKey(widget.capture.parsed.currency) ? widget.capture.parsed.currency : 'IDR';
   String? _category;
   bool _busy = false;
   String? _error;
@@ -319,7 +321,9 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
 
   Future<void> _save() async {
     if (!(_form.currentState?.validate() ?? false)) return;
-    final amount = parseAmount(_amount.text)!;
+    final foreign = isForeignEntry(_currency);
+    final num amount = foreign ? parseDecimalAmount(_amount.text)! : parseAmount(_amount.text)!;
+    final label = foreign ? formatOriginal(amount, _currency) : MoneyFormatter.idr(amount);
     setState(() {
       _busy = true;
       _error = null;
@@ -330,6 +334,7 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
             description: _description.text.trim(),
             category: _category ?? '',
             amount: amount,
+            currency: _currency,
             clientId: captureClientId(widget.capture.item.id),
             source: AppConfig.notificationSource,
           );
@@ -345,8 +350,8 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
       showSnack(
         context,
         cleanupError == null
-            ? 'Spending ${MoneyFormatter.idr(amount)} saved'
-            : 'Spending ${MoneyFormatter.idr(amount)} saved, but it is still in the captured list. '
+            ? 'Spending $label saved'
+            : 'Spending $label saved, but it is still in the captured list. '
                 'Dismiss it there so it is not saved twice. $cleanupError',
         error: cleanupError != null,
       );
@@ -436,8 +441,11 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
                             const SizedBox(width: KSpace.s3),
                             Expanded(
                               child: Text(
-                                'This notification is in ${parsed.currency} (${parsed.amount}). '
-                                'Kinkit takes amounts in IDR, so type the converted amount below. Nothing is converted for you.',
+                                isForeignEntry(_currency)
+                                    ? 'This notification is in $_currency. Type the amount in $_currency; '
+                                        'Kinkit converts it to IDR when saved.'
+                                    : 'This notification is in ${parsed.currency} (${parsed.amount}). '
+                                        'Type the converted amount in IDR below.',
                                 style: TextStyle(color: p.text),
                               ),
                             ),
@@ -454,7 +462,7 @@ class _ReviewSheetState extends ConsumerState<_ReviewSheet> {
                       validator: (v) => (v == null || v.trim().isEmpty) ? 'Add a short description' : null,
                     ),
                     const SizedBox(height: KSpace.s3),
-                    AmountField(controller: _amount, textInputAction: TextInputAction.next),
+                    AmountField(controller: _amount, currency: _currency, textInputAction: TextInputAction.next),
                     const SizedBox(height: KSpace.s3),
                     setup.when(
                       loading: () => const LinearProgressIndicator(),

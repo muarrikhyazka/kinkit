@@ -6,6 +6,7 @@ import '../state/providers.dart';
 import '../theme.dart';
 import '../widgets/async_view.dart';
 import '../widgets/k_app_bar.dart';
+import 'bills_screen.dart';
 import 'calendar_page.dart';
 import 'captured_expenses_screen.dart';
 import 'chores_screen.dart';
@@ -95,6 +96,13 @@ class MoreScreen extends ConsumerWidget {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(context, const ListsScreen()),
                 ),
+                if (me?.canReadMoney ?? false)
+                  ListTile(
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: const Text('Bills and debts'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _open(context, const BillsScreen()),
+                  ),
                 ListTile(
                   leading: const Icon(Icons.restaurant_outlined),
                   title: const Text('Meals'),

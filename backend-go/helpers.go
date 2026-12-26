@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -24,7 +26,14 @@ func (app *App) requireAccount(w http.ResponseWriter, r *http.Request) (int64, b
 }
 
 func dbError(w http.ResponseWriter, err error) {
-	jsonError(w, http.StatusInternalServerError, "db error: "+err.Error())
+	log.Printf("server error: %v", err)
+	jsonError(w, http.StatusInternalServerError, "server error, please try again")
+}
+
+// ownsRow reports whether table row id belongs to the household. table is always a constant.
+func (app *App) ownsRow(ctx context.Context, table string, id, aid int64) (ok bool) {
+	_ = app.DB.QueryRow(ctx, "SELECT TRUE FROM "+table+" WHERE id=$1 AND account_id=$2", id, aid).Scan(&ok)
+	return ok
 }
 
 func isUniqueViolation(err error) bool {

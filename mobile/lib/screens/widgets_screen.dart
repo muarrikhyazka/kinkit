@@ -306,9 +306,9 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
 
   Widget _stepper(String label, int v, int min, int max, ValueChanged<int> on) => Row(mainAxisSize: MainAxisSize.min, children: [
         Text(label),
-        IconButton(visualDensity: VisualDensity.compact, onPressed: v > min ? () => on(v - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
+        IconButton(tooltip: 'Less', visualDensity: VisualDensity.compact, onPressed: v > min ? () => on(v - 1) : null, icon: const Icon(Icons.remove_circle_outline)),
         Text('$v', style: const TextStyle(fontWeight: FontWeight.w700)),
-        IconButton(visualDensity: VisualDensity.compact, onPressed: v < max ? () => on(v + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+        IconButton(tooltip: 'More', visualDensity: VisualDensity.compact, onPressed: v < max ? () => on(v + 1) : null, icon: const Icon(Icons.add_circle_outline)),
       ]);
 }
 

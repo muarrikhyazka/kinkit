@@ -25,6 +25,7 @@ export const BUILDINGS = [
   { path: 'family', kind: 'stage', x: 10, y: 7, w: 4, h: 2 },
   { path: 'budget', kind: 'ledger office', x: 15, y: 6, w: 4, h: 3 },
   { path: 'savings', kind: 'vault', x: 20, y: 6, w: 3, h: 3 },
+  { path: 'bills', kind: 'counting house', x: 6, y: 3, w: 2, h: 2 },
   { path: 'chores', kind: 'barn', x: 1, y: 11, w: 4, h: 3 },
   { path: 'lists', kind: 'store', x: 6, y: 11, w: 4, h: 3 },
   { path: 'meals', kind: 'kitchen', x: 14, y: 11, w: 4, h: 3 },

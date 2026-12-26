@@ -34,14 +34,17 @@
   <main id="main" class="section">
     <article class="container prose">
       <h1>Privacy and your data</h1>
-      <p class="prose-meta">Last updated 24 November 2026</p>
+      <p class="prose-meta">Last updated 26 December 2026</p>
       <p class="prose-lead">This page describes what the Kinkit app actually does with your household's data today. It is a plain description, not a legal contract.</p>
 
       <h2>What Kinkit stores</h2>
       <ul>
         <li>Your account: name, email and password. Passwords are stored only as a one-way hash, never as text.</li>
-        <li>What your household enters: spending, income, budgets, goals, assets, chores, reminders, lists, calendar activities and meal plans.</li>
-        <li>Receipt photos you attach to a transaction.</li>
+        <li>If you turn on two-factor sign-in, the secret needed to check your codes.</li>
+        <li>What your household enters: spending, income, budgets, goals, assets, bills, debts and repayments, chores, reminders, lists, calendar activities and meal plans.</li>
+        <li>Receipt photos you attach to a transaction, and photos sent as proof of a chore.</li>
+        <li>Names, roles and allowances of household members and, if someone links a chat account, their Telegram, Discord, Slack or Matrix user id.</li>
+        <li>Feature requests you send with the bot's <code>/feedback</code> command.</li>
         <li>Chat bot details you paste under Settings › Bots (token, chat id, Matrix homeserver), so Kinkit can send your reminders and alerts.</li>
       </ul>
 
@@ -52,16 +55,20 @@
       </ul>
 
       <h2>Where it lives and who can see it</h2>
-      <p>Everything is kept on the Kinkit server: a database for your entries and a private folder for receipt photos. Members of your household see it according to their role: kids change only their own entries, and viewers can look but not edit. Kinkit administrators can manage accounts.</p>
+      <p>Everything is kept on the Kinkit server: a database for your entries and a private folder for receipt and chore photos. Members of your household see it according to their role: kids change only their own entries, and viewers can look but not edit. Kinkit administrators can manage accounts.</p>
       <p>A TV display link shows only this month's summary or the widget board you chose, needs no login, and stops working as soon as you revoke it.</p>
 
       <h2>Android expense capture</h2>
       <p>Expense capture is off by default and exists only in the Android phone app. If you switch it on and give Android's notification access, the app reads notifications on your phone to spot payments. Notification text stays on the phone. Only an expense you review and save is sent to Kinkit.</p>
+      <p>If you turn on the app lock, your PIN is kept only on your phone, and fingerprint or face checks are done by the phone itself. Reminder notifications are scheduled on the phone, without a push service.</p>
 
       <h2>Services Kinkit talks to</h2>
       <ul>
         <li>Receipt reading runs on your device. When you tap "Read amount", the reader (tesseract.js) is downloaded from the jsDelivr CDN; the photo itself is not sent anywhere to be read.</li>
         <li>Exchange rates come from open.er-api.com. Kinkit only asks for the day's rates; none of your data is sent.</li>
+        <li>The first time receipt reading runs, its language data is also downloaded from tessdata.projectnaptha.com.</li>
+        <li>If the server has email set up, confirmation and password reset links are sent through that mail provider, which sees your email address and the message.</li>
+        <li>Google sign-in appears only if whoever runs the server turns it on. If you use it, Kinkit receives your email address, name and Google account id from Google, and Google learns that you signed in to this Kinkit.</li>
         <li>If you connect a chat bot, the messages you send and receive pass through Telegram, Discord, Slack or your Matrix server, under their own privacy terms.</li>
       </ul>
 
@@ -69,12 +76,14 @@
       <p>The app sets one session cookie to keep you signed in. The installed app keeps a copy of your recent data and any spending added offline on your device until it syncs.</p>
 
       <h2>Taking your data out</h2>
-      <p>Under Settings › Data &amp; devices you can download spending and income as CSV or Excel, or a full backup of everything as JSON or Excel, at any time.</p>
+      <p>Under Settings › Data &amp; devices you can download spending and income as CSV or Excel, or a full backup of everything as JSON or Excel, at any time. Photos are not included in those files. Passwords and chat bot tokens are left out. A full JSON backup can also be uploaded again to restore what it contains.</p>
 
       <h2>Deleting your data</h2>
-      <p>You can delete individual entries, lists, receipts and TV links yourself. The family admin or a parent can remove a member under Settings › Members. There is no self-serve button yet for deleting a whole household; an administrator removes one on request.</p>
-      <!-- TODO(owner): add the real contact address for privacy questions and account deletion requests before public launch. -->
-      <p class="prose-note">A contact address for privacy questions and deletion requests will be added here before public launch.</p>
+      <p>You can delete individual entries, lists, receipts and TV links yourself. The family admin or a parent can remove a member under Settings › Members.</p>
+      <p>You can also delete your account in Settings, after confirming your password. When the family admin does this, the whole household is deleted: its entries, members, bot details and photos. When anyone else does it, only their own login is deleted and what they logged stays with the household. Backups made before a deletion can still hold a copy until they expire.</p>
+      <!-- TODO(owner): add the real contact address for privacy questions before public launch. -->
+      <p class="prose-note">A contact address for privacy questions will be added here before public launch.</p>
+      <p>See also the <a href="terms.html">terms of use</a> (draft).</p>
 
       <p><a class="link-chev" href="index.html"><span>Back to Kinkit</span></a></p>
     </article>
@@ -83,7 +92,7 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-bottom">
-        <span>© <span id="year">2026</span> Kinkit</span>
+        <span>© <span id="year">2026</span> Kinkit · <a href="terms.html">Terms (draft)</a></span>
       </div>
     </div>
   </footer>

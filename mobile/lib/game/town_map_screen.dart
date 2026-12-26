@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../screens/bills_screen.dart';
 import '../screens/calendar_page.dart';
 import '../screens/chores_screen.dart';
 import '../screens/family_screen.dart';
@@ -40,6 +41,8 @@ Widget _screenFor(String id) {
       return const MealsScreen();
     case 'widgets':
       return const WidgetsScreen();
+    case 'bills':
+      return const BillsScreen();
     case 'settings':
       return const SettingsScreen();
   }

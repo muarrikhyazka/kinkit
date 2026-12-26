@@ -56,6 +56,12 @@ class Me {
   final bool isAdmin;
   final String householdName;
 
+  /// Household's pinned rate (currency per 1 IDR); null if the server has none.
+  final double? fxRate;
+  final bool totpEnabled;
+  final bool hasPassword;
+  final bool googleLinked;
+
   const Me({
     required this.authenticated,
     this.accountId = 0,
@@ -67,6 +73,10 @@ class Me {
     this.locale = 'id-ID',
     this.isAdmin = false,
     this.householdName = '',
+    this.fxRate,
+    this.totpEnabled = false,
+    this.hasPassword = true,
+    this.googleLinked = false,
   });
 
   factory Me.fromJson(Json j) => Me(
@@ -80,6 +90,10 @@ class Me {
         locale: asString(j['locale'], 'id-ID'),
         isAdmin: asBool(j['is_admin']),
         householdName: asString(j['household_name']),
+        fxRate: asNumOrNull(j['fx_rate'])?.toDouble(),
+        totpEnabled: asBool(j['totp_enabled']),
+        hasPassword: j['has_password'] == null || asBool(j['has_password']),
+        googleLinked: asBool(j['google_linked']),
       );
 
   /// owner (Family admin)/parent run the household (budget edits, family management).
@@ -979,6 +993,7 @@ class ReminderOccurrence {
   final String category;
   final String kind;
   final String assigneeName;
+  final int? assigneeId;
   final DateTime? dueAt;
   final String status; // pending | snoozed | done | missed
   final DateTime? snoozedUntil;
@@ -994,6 +1009,7 @@ class ReminderOccurrence {
     this.category = 'other',
     this.kind = '',
     this.assigneeName = '',
+    this.assigneeId,
     this.dueAt,
     this.status = 'pending',
     this.snoozedUntil,
@@ -1010,6 +1026,7 @@ class ReminderOccurrence {
         category: asString(j['category'], 'other'),
         kind: asString(j['kind']),
         assigneeName: asString(j['assignee_name']),
+        assigneeId: j['assignee_id'] == null ? null : asInt(j['assignee_id']),
         dueAt: DateTime.tryParse(asString(j['due_at']))?.toLocal(),
         status: asString(j['status'], 'pending'),
         snoozedUntil: DateTime.tryParse(asString(j['snoozed_until']))?.toLocal(),
@@ -1636,4 +1653,64 @@ class WidgetData {
       cards: {for (final e in raw.entries) e.key: WidgetCard.fromJson(asJson(e.value))},
     );
   }
+}
+
+// bills and debts (backend-go/bills.go)
+
+class Bill {
+  final int id;
+  final String name;
+  final String kind; // bill | debt | loan (money owed to the household)
+  final int amount; // IDR, like every stored amount
+  final int paidAmount;
+  final int remaining;
+  final String? dueDate;
+  final bool repeatMonthly;
+  final String note;
+  final bool paid;
+  final bool overdue;
+
+  const Bill({
+    required this.id,
+    required this.name,
+    this.kind = 'bill',
+    this.amount = 0,
+    this.paidAmount = 0,
+    this.remaining = 0,
+    this.dueDate,
+    this.repeatMonthly = false,
+    this.note = '',
+    this.paid = false,
+    this.overdue = false,
+  });
+
+  factory Bill.fromJson(Json j) => Bill(
+        id: asInt(j['id']),
+        name: asString(j['name']),
+        kind: asString(j['kind'], 'bill'),
+        amount: asInt(j['amount']),
+        paidAmount: asInt(j['paid_amount']),
+        remaining: asInt(j['remaining']),
+        dueDate: asStringOrNull(j['due_date']),
+        repeatMonthly: asBool(j['repeat_monthly']),
+        note: asString(j['note']),
+        paid: asBool(j['paid']),
+        overdue: asBool(j['overdue']),
+      );
+}
+
+class BillPayment {
+  final int id;
+  final int amount;
+  final String paidOn;
+  final String memberName;
+
+  const BillPayment({required this.id, required this.amount, required this.paidOn, this.memberName = ''});
+
+  factory BillPayment.fromJson(Json j) => BillPayment(
+        id: asInt(j['id']),
+        amount: asInt(j['amount']),
+        paidOn: asString(j['paid_on']),
+        memberName: asString(j['member_name']),
+      );
 }

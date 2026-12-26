@@ -185,7 +185,17 @@ func botListFinish(w http.ResponseWriter, r *http.Request, app *App, aid int64) 
 		items = append(items, it.ID)
 	}
 
+	currency, _ := app.householdRate(ctx, aid)
 	total, ok := listBotAmount(d.TotalAmount)
+	if currency != "IDR" {
+		var typed float64
+		if typed, ok = listBotForeignAmount(d.TotalAmount); ok {
+			if total, err = app.toIDR(ctx, aid, typed, currency); err != nil {
+				writeMoneyError(w, err)
+				return
+			}
+		}
+	}
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"ok": false, "needs_total": true, "list": l.Name, "items": len(items),
@@ -203,12 +213,29 @@ func botListFinish(w http.ResponseWriter, r *http.Request, app *App, aid int64) 
 		dbError(w, err)
 		return
 	}
-	msg := fmt.Sprintf("Logged %s shopping: %s in %s, %d item%s cleared.", l.Name, listFormatIDR(total), res.Category,
+	msg := fmt.Sprintf("Logged %s shopping: %s in %s, %d item%s cleared.", l.Name, formatAlertAmount(total, currency, app.ratesFor(ctx, aid)), res.Category,
 		res.Removed, map[bool]string{true: "", false: "s"}[res.Removed == 1])
 	if res.Duplicate {
 		msg = "That shopping trip was already logged."
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": msg, "spending_id": res.SpendingID, "duplicate": res.Duplicate})
+}
+
+// listBotForeignAmount keeps decimals ("12.50"); shorthand like "1k" still works.
+func listBotForeignAmount(raw json.RawMessage) (float64, bool) {
+	var f float64
+	if json.Unmarshal(raw, &f) == nil {
+		return f, f > 0
+	}
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return 0, false
+	}
+	if f, neg, ok := parseDecimalAmount(s, ""); ok && !neg {
+		return f, f > 0
+	}
+	n, ok := listParseAmount(s)
+	return float64(n), ok && n > 0
 }
 
 // listBotAmount accepts a JSON number or a string like "250k" / "250.000".
@@ -226,17 +253,4 @@ func listBotAmount(raw json.RawMessage) (int64, bool) {
 		return n, ok && n > 0
 	}
 	return 0, false
-}
-
-// listFormatIDR: 250000 -> "Rp250.000" (bot replies; amounts are IDR base).
-func listFormatIDR(n int64) string {
-	s := fmt.Sprintf("%d", n)
-	var b strings.Builder
-	for i, c := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte('.')
-		}
-		b.WriteRune(c)
-	}
-	return "Rp" + b.String()
 }

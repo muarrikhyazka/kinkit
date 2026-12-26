@@ -78,11 +78,11 @@ func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
 	}
 	if category != "" {
 		args = append(args, category)
-		base += fmt.Sprintf(" AND sp.category_name = $%d", len(args))
+		base += fmt.Sprintf(" AND COALESCE(c.name, sp.category_name) = $%d", len(args))
 	}
 	base, args = appendCeiling(base, args, r, "sp.amount")
 
-	sortCols := map[string]string{"tx_date": "sp.tx_date", "description": "sp.description", "category_name": "sp.category_name", "amount": "sp.amount"}
+	sortCols := map[string]string{"tx_date": "sp.tx_date", "description": "sp.description", "category_name": "COALESCE(c.name, sp.category_name)", "amount": "sp.amount"}
 	sortCol, ok2 := sortCols[sortParam]
 	if !ok2 {
 		sortCol = "sp.tx_date"
@@ -143,7 +143,14 @@ func (app *App) handleAddSpending(w http.ResponseWriter, r *http.Request) {
 	if d.Source == "" {
 		d.Source = "web"
 	}
-	idr, curCode, origAmount, fxRate, err := resolveEntryMoney(d.Amount, d.Currency)
+	if d.TxDate == "" {
+		d.TxDate = app.localNow(r.Context(), aid).Format(isoDateLayout)
+	}
+	if !validDate(d.TxDate) {
+		jsonError(w, http.StatusBadRequest, "tx_date must be YYYY-MM-DD")
+		return
+	}
+	idr, curCode, origAmount, fxRate, err := app.resolveMoney(r.Context(), aid, d.Amount, d.Currency)
 	if err != nil {
 		writeMoneyError(w, err)
 		return
@@ -216,6 +223,13 @@ func (app *App) handleUpdateSpending(w http.ResponseWriter, r *http.Request) {
 	_ = decodeJSON(r, &d)
 	ctx := context.Background()
 
+	if v, present := d["tx_date"]; present {
+		if s, _ := v.(string); !validDate(s) {
+			jsonError(w, http.StatusBadRequest, "tx_date must be YYYY-MM-DD")
+			return
+		}
+	}
+
 	fields := []string{}
 	args := []any{}
 	for _, k := range []string{"tx_date", "description", "checked"} {
@@ -230,7 +244,7 @@ func (app *App) handleUpdateSpending(w http.ResponseWriter, r *http.Request) {
 	// recomputed. An amount without a currency makes the entry IDR again.
 	_, amountSent := d["amount"]
 	_, currencySent := d["currency"]
-	if amountSent || currencySent {
+	if (amountSent || currencySent) && !app.moneyUnchanged(ctx, "spending", sid, aid, d) {
 		curIn, _ := d["currency"].(string)
 		base := 0.0
 		if amountSent {
@@ -259,7 +273,7 @@ func (app *App) handleUpdateSpending(w http.ResponseWriter, r *http.Request) {
 				base = *storedOrig
 			}
 		}
-		idr, curCode, origAmount, fxRate, err := resolveEntryMoney(base, curIn)
+		idr, curCode, origAmount, fxRate, err := app.resolveMoney(ctx, aid, base, curIn)
 		if err != nil {
 			writeMoneyError(w, err)
 			return
@@ -294,4 +308,23 @@ func (app *App) handleUpdateSpending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// moneyUnchanged: an edit that resends a foreign entry's own currency and typed
+// amount keeps the stored IDR amount and rate instead of converting again.
+func (app *App) moneyUnchanged(ctx context.Context, table string, id, aid int64, d map[string]any) bool {
+	var cur *string
+	var orig *float64
+	if err := app.DB.QueryRow(ctx, "SELECT currency, original_amount::float8 FROM "+table+" WHERE id=$1 AND account_id=$2", id, aid).
+		Scan(&cur, &orig); err != nil {
+		return false
+	}
+	sent, _ := d["currency"].(string)
+	amount, ok := d["amount"]
+	n, _ := amount.(float64)
+	return sameForeign(cur, orig, sent, ok, n)
+}
+
+func sameForeign(cur *string, orig *float64, sent string, amountSent bool, amount float64) bool {
+	return cur != nil && orig != nil && strings.EqualFold(strings.TrimSpace(sent), *cur) && (!amountSent || amount == *orig)
 }

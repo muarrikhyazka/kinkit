@@ -38,7 +38,7 @@ from slack_sdk.web.async_client import AsyncWebClient
 import chat_helpers as ch
 import kinkit_common as kc
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+kc.setup_logging()
 logger = logging.getLogger("kinkit-slack")
 
 SLACK_TEXT_MAX = 3900  # chat.postMessage truncates around 4000 characters
@@ -149,7 +149,7 @@ class SlackTenant:
 
     async def post(self, channel, text, buttons=None):
         text = ch.bang_prefix(text)[:SLACK_TEXT_MAX]
-        kwargs = {"channel": channel, "text": text}
+        kwargs = {"channel": channel, "text": ch.slack_escape(text)}  # no <!channel> from echoed input
         blocks = ch.slack_blocks(text, buttons)
         if blocks:
             kwargs["blocks"] = blocks
@@ -172,10 +172,14 @@ class SlackTenant:
             cmd, args = parsed
             if not ch.slack_allowed(channel, self.chat_id, is_dm, cmd):
                 return
-            reply, buttons = await kc.run_command(self.bot_token, who, cmd, args)
+            reply, buttons = await kc.run_in_chat(self.bot_token, who, cmd, args, self.chat_id, channel)
             await self.post(channel, reply, buttons)
             return
         if is_dm or not ch.slack_allowed(channel, self.chat_id, False) or text.startswith(("!", "/")):
+            return
+        if not self.chat_id:
+            if kc.parse_spending_lines(text, {}):
+                await self.post(channel, kc.unlinked_notice(channel))
             return
         try:
             replies = await kc.log_spending(self.bot_token, who, text, "slack")
@@ -196,18 +200,20 @@ class SlackTenant:
             return
         if self.chat_id and channel and channel != self.chat_id:
             return
+        if not self.chat_id:
+            return
         ok, message = await kc.handle_callback(self.bot_token, f"slack:{user}", data)
         message = ch.bang_prefix(message)
         if ok and channel and ts:
             try:
-                await self.web.chat_update(channel=channel, ts=ts, text=orig or message,
+                await self.web.chat_update(channel=channel, ts=ts, text=orig or ch.slack_escape(message),
                                            blocks=ch.slack_result_blocks(blocks, orig, message))
                 return
             except Exception as e:
                 logger.info(f"chat.update failed: {type(e).__name__}: {str(e)[:200]}")
         if channel:
             try:
-                await self.web.chat_postEphemeral(channel=channel, user=user, text=message[:SLACK_TEXT_MAX])
+                await self.web.chat_postEphemeral(channel=channel, user=user, text=ch.slack_escape(message)[:SLACK_TEXT_MAX])
             except Exception as e:
                 logger.info(f"chat.postEphemeral failed: {type(e).__name__}: {str(e)[:200]}")
 

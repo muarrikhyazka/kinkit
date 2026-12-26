@@ -21,7 +21,7 @@ export function Content() {
       </Callout>
 
       <H2>Streaks</H2>
-      <p>Log at least one spending a day and your streak grows. Miss a day and it starts again. Streaks unlock the <strong>Warming Up</strong> (3 days), <strong>Streak 7</strong> and <strong>Streak 30</strong> badges. Days follow UTC.</p>
+      <p>Log at least one spending a day and your streak grows. Miss a day and it starts again. Streaks unlock the <strong>Warming Up</strong> (3 days), <strong>Streak 7</strong> and <strong>Streak 30</strong> badges. Days follow the household time zone.</p>
 
       <H2>Weekly family challenges</H2>
       <p>Each week has challenges for the household, such as logging every day, a no-spend weekend, keeping Wants under a week&apos;s share of the budget, or finishing all your chores. Completing one adds bonus points to the household total, once per week. Weeks run Monday to Sunday (UTC).</p>

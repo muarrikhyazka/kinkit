@@ -16,11 +16,11 @@ func (app *App) handleTrend(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	now := time.Now().UTC()
+	now := app.localNow(r.Context(), aid)
 	year := queryIntDefault(r, "year", now.Year())
 	month := queryIntDefault(r, "month", int(now.Month()))
-	count := queryIntDefault(r, "count", 6)
-	ctx := context.Background()
+	count := min(max(queryIntDefault(r, "count", 6), 1), 60)
+	ctx := r.Context()
 
 	type trendRow struct {
 		Year         int   `json:"year"`
@@ -712,7 +712,7 @@ func (app *App) handleSummary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	now := time.Now().UTC()
+	now := app.localNow(r.Context(), aid)
 	year := queryIntDefault(r, "year", now.Year())
 	month := queryIntDefault(r, "month", int(now.Month()))
 	ctx := context.Background()

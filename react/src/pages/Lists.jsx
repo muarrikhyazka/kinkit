@@ -8,7 +8,7 @@ import { SkeletonCard } from '../Skeleton.jsx'
 import { useToast } from '../Toast.jsx'
 import { useSetup, useDebounced } from '../useApi'
 import { useAuth, canManage } from '../AuthContext.jsx'
-import { listsApi, formatRupiah, isRetryableError, notifySpendingChanged } from '../api'
+import { listsApi, formatRupiah, isRetryableError, notifySpendingChanged, fromIDR, moneyCurrency } from '../api'
 import { IconPlus, IconClose, IconEdit, IconCheck } from '../icons.jsx'
 
 /**
@@ -461,7 +461,7 @@ function ListModal({ list, onClose, onSaved, onDeleted }) {
 function FinishModal({ list, items, categories, onClose, onDone }) {
   const toast = useToast()
   const estimate = items.reduce((s, i) => s + (i.est_price || 0), 0)
-  const [total, setTotal] = useState(estimate || '')
+  const [total, setTotal] = useState(estimate ? fromIDR(estimate) : '')
   const [category, setCategory] = useState('')
   const [description, setDescription] = useState('')
   const [busy, setBusy] = useState(false)
@@ -476,7 +476,7 @@ function FinishModal({ list, items, categories, onClose, onDone }) {
     try {
       const res = await listsApi.finish(list.id, {
         client_id: clientId.current, total_amount: Number(total), category: category || undefined,
-        description: description.trim() || undefined, items: items.map(i => i.id),
+        description: description.trim() || undefined, items: items.map(i => i.id), ...moneyCurrency(),
       })
       onDone(res)
     } catch (err) {
@@ -510,15 +510,18 @@ function ItemModal({ item, listId, categories, onClose, onSaved }) {
   const [qty, setQty] = useState(item.qty)
   const [note, setNote] = useState(item.note)
   const [catId, setCatId] = useState(item.category_id ? String(item.category_id) : '')
-  const [price, setPrice] = useState(item.est_price ?? '')
+  const [price, setPrice] = useState(item.est_price != null ? fromIDR(item.est_price) : '')
   const [busy, setBusy] = useState(false)
 
   async function save(e) {
     e.preventDefault()
     setBusy(true)
     try {
+      const before = item.est_price != null ? fromIDR(item.est_price) : null
+      const next = price === '' ? null : Number(price)
       await listsApi.updateItem(listId, item.id, {
-        name, qty, note, category_id: catId ? Number(catId) : null, est_price: price === '' ? null : Number(price),
+        name, qty, note, category_id: catId ? Number(catId) : null,
+        ...(next === before ? {} : { est_price: next, ...moneyCurrency() }),
       })
       onSaved()
     } catch (err) { toast.error(err.message) } finally { setBusy(false) }

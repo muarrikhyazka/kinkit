@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/api_client.dart';
 import '../config.dart';
+import '../security/google_auth.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../widgets/kinkit_logo.dart';
@@ -29,6 +31,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _showServer = false;
   bool _obscure = true;
   String? _error;
+  final _code = TextEditingController();
+  bool _needCode = false;
+  String? _googleCredential; // kept while asking for the two-step code
 
   @override
   void initState() {
@@ -45,11 +50,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _password.dispose();
     _name.dispose();
     _server.dispose();
+    _code.dispose();
     super.dispose();
   }
 
   Future<void> _applyServer() async {
     final wanted = AppConfig.normalizeBaseUrl(_server.text);
+    if (AppConfig.isInsecureRemote(wanted)) throw const ApiException(AppConfig.insecureMessage);
     if (wanted == ref.read(baseUrlProvider)) return;
     await ref.read(baseUrlProvider.notifier).set(wanted);
     _server.text = wanted;
@@ -79,8 +86,36 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  void _showError(Object e) {
+    setState(() {
+      // The first "enter your code" answer is a prompt, not a failure.
+      final needs = e is ApiException && e.twoFactorRequired;
+      _error = needs && !_needCode ? 'Enter your two-step code to finish.' : e.toString();
+      if (needs) _needCode = true;
+    });
+  }
+
+  Future<void> _google(String clientId) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _applyServer();
+      final credential = await googleIdToken(clientId);
+      if (credential == null) return;
+      _googleCredential = credential;
+      await ref.read(authProvider.notifier).googleLogin(credential);
+    } catch (e) {
+      if (mounted) _showError(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit() async {
-    if (!(_form.currentState?.validate() ?? false)) return;
+    final google = _needCode && _googleCredential != null;
+    if (!google && !(_form.currentState?.validate() ?? false)) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -88,14 +123,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     try {
       await _applyServer();
       final auth = ref.read(authProvider.notifier);
-      if (_signup) {
+      final code = _needCode ? _code.text.trim() : null;
+      if (google) {
+        await auth.googleLogin(_googleCredential!, code: code);
+      } else if (_signup) {
         await auth.signup(_email.text, _password.text, _name.text);
       } else {
-        await auth.login(_email.text, _password.text);
+        await auth.login(_email.text, _password.text, code: code);
       }
       // AuthGate swaps to the app when the session is set.
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted) _showError(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -105,6 +143,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final server = ref.watch(baseUrlProvider);
+    final googleClientId = ref.watch(googleClientIdProvider).valueOrNull;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: plainOverlayStyle(Theme.of(context).brightness),
       child: Scaffold(
@@ -150,6 +189,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onSelectionChanged: (s) => setState(() {
                         _signup = s.first;
                         _error = null;
+                        _needCode = false;
+                        _googleCredential = null;
                       }),
                     ),
                     const SizedBox(height: 20),
@@ -187,6 +228,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         labelText: 'Password',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
+                          tooltip: _obscure ? 'Show password' : 'Hide password',
                           icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                           onPressed: () => setState(() => _obscure = !_obscure),
                         ),
@@ -198,6 +240,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         return null;
                       },
                     ),
+                    if (_needCode) ...[
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _code,
+                        autofocus: true,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.oneTimeCode],
+                        onFieldSubmitted: (_) => _busy ? null : _submit(),
+                        decoration: const InputDecoration(
+                          labelText: 'Two-step code',
+                          helperText: 'From your authenticator app, or a recovery code',
+                          prefixIcon: Icon(Icons.security_outlined),
+                        ),
+                      ),
+                    ],
                     if (_error != null) ...[
                       const SizedBox(height: 14),
                       Container(
@@ -229,6 +286,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   strokeWidth: 2, color: context.palette.onPrimary))
                           : Text(_signup ? 'Create household' : 'Log in'),
                     ),
+                    if (googleClientId != null) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: _busy ? null : () => _google(googleClientId),
+                        child: const Text('Sign in with Google'),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     InkWell(
                       borderRadius: BorderRadius.circular(KRadius.md),
