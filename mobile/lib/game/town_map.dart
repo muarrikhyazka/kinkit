@@ -76,6 +76,12 @@ const kBuildings = <Building>[
   Building('settings', 'Settings', 5, 11, 2, 2),
 ];
 
+/// The buildings for a family's features; the others are left out of the town.
+List<Building> buildingsFor(bool Function(String module) on, {required bool money}) => [
+      for (final b in kBuildings)
+        if (switch (b.id) { 'today' || 'settings' => true, 'money' => money, _ => on(b.id) }) b,
+    ];
+
 /// Solid decorations inside the border.
 const kTrees = <Pos>[Pos(10, 11), Pos(10, 12)];
 const kPonds = <TileRect>[TileRect(1, 11, 2, 2)];

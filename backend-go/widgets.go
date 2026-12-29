@@ -45,20 +45,21 @@ type widgetType struct {
 	W           int    `json:"w"` // default size
 	H           int    `json:"h"`
 	Money       bool   `json:"money,omitempty"` // shows amounts (hidden from kids)
+	Off         bool   `json:"off,omitempty"`   // its feature is switched off (modules.go)
 }
 
 var widgetTypes = []widgetType{
-	{"clock", "Clock & date", "Large clock with the date, in the family's time zone.", 4, 1, false},
-	{"agenda", "Calendar agenda", "The next 7 days of family activities.", 6, 3, false},
-	{"reminders", "Reminders today", "What is due today and what is overdue.", 4, 2, false},
-	{"chores", "Chores today", "Chores to do today and who has them.", 4, 2, false},
-	{"lists", "Shopping lists", "Open shopping lists and what is on them.", 4, 2, false},
-	{"meals", "Today's meals", "The dishes planned for today, including approved requests.", 4, 2, false},
-	{"meal_requests", "Meal requests", "Dishes family members asked for, waiting for a decision.", 4, 2, false},
-	{"budget", "Budget this month", "Money left to spend this month and the busiest categories.", 4, 2, true},
-	{"goals", "Savings goals", "Progress on every savings goal.", 4, 2, true},
-	{"family", "Family points", "The household's points, streak and badge.", 4, 1, false},
-	{"note", "Note", "A short message you write yourself, e.g. the Wi-Fi password or a house rule.", 4, 1, false},
+	{"clock", "Clock & date", "Large clock with the date, in the family's time zone.", 4, 1, false, false},
+	{"agenda", "Calendar agenda", "The next 7 days of family activities.", 6, 3, false, false},
+	{"reminders", "Reminders today", "What is due today and what is overdue.", 4, 2, false, false},
+	{"chores", "Chores today", "Chores to do today and who has them.", 4, 2, false, false},
+	{"lists", "Shopping lists", "Open shopping lists and what is on them.", 4, 2, false, false},
+	{"meals", "Today's meals", "The dishes planned for today, including approved requests.", 4, 2, false, false},
+	{"meal_requests", "Meal requests", "Dishes family members asked for, waiting for a decision.", 4, 2, false, false},
+	{"budget", "Budget this month", "Money left to spend this month and the busiest categories.", 4, 2, true, false},
+	{"goals", "Savings goals", "Progress on every savings goal.", 4, 2, true, false},
+	{"family", "Family points", "The household's points, streak and badge.", 4, 1, false, false},
+	{"note", "Note", "A short message you write yourself, e.g. the Wi-Fi password or a house rule.", 4, 1, false, false},
 }
 
 type widgetPreset struct {
@@ -113,7 +114,14 @@ var validWidgetDevices = []string{"any", "phone", "tv", "car", "monitor"}
 
 func RegisterWidgetRoutes(r chi.Router, app *App) {
 	r.Get("/widgets/catalog", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string]any{"widgets": widgetTypes, "presets": widgetPresets, "devices": validWidgetDevices})
+		types := slices.Clone(widgetTypes)
+		if m, ok := currentMember(r); ok {
+			off := app.disabledModules(r.Context(), m.AccountID)
+			for i := range types {
+				types[i].Off = slices.Contains(off, widgetModules[types[i].Type])
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"widgets": types, "presets": widgetPresets, "devices": validWidgetDevices})
 	})
 	r.Get("/widgets/boards", app.handleListWidgetBoards)
 	r.Post("/widgets/boards", app.handleCreateWidgetBoard)
@@ -413,7 +421,13 @@ func (app *App) buildWidgetCards(ctx context.Context, m memberInfo, types []stri
 	aid := m.AccountID
 	day := householdToday(ctx, app, aid, now)
 	cards := map[string]widgetCard{}
-	want := func(t string) bool { return slices.Contains(types, t) }
+	off := app.disabledModules(ctx, aid)
+	for _, wt := range widgetTypes {
+		if slices.Contains(types, wt.Type) && slices.Contains(off, widgetModules[wt.Type]) {
+			cards[wt.Type] = widgetCard{Type: wt.Type, Title: wt.Label, Rows: []widgetRow{}, Empty: moduleLabels[widgetModules[wt.Type]] + " is turned off"}
+		}
+	}
+	want := func(t string) bool { return slices.Contains(types, t) && cards[t].Type == "" }
 	secs := []TodaySection{}
 	if want("reminders") || want("chores") || want("lists") || want("meal_requests") {
 		secs = runTodayProviders(ctx, app, aid, m, day)

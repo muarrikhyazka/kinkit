@@ -77,46 +77,46 @@ class MoreScreen extends ConsumerWidget {
           Card(
             child: Column(
               children: [
-                ListTile(
+                if (me?.has('leaderboard') ?? true) ListTile(
                   leading: const Icon(Icons.family_restroom_outlined),
                   title: const Text('Leaderboard'),
                   subtitle: const Text('Points, levels and badges'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(context, const FamilyScreen()),
                 ),
-                ListTile(
+                if (me?.has('chores') ?? true) ListTile(
                   leading: const Icon(Icons.checklist_outlined),
                   title: const Text('Chores'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(context, const ChoresScreen()),
                 ),
-                ListTile(
+                if (me?.has('lists') ?? true) ListTile(
                   leading: const Icon(Icons.list_alt_outlined),
                   title: const Text('Lists'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(context, const ListsScreen()),
                 ),
-                if (me?.canReadMoney ?? false)
+                if ((me?.canReadMoney ?? false) && me!.has('bills'))
                   ListTile(
                     leading: const Icon(Icons.receipt_long_outlined),
                     title: const Text('Bills and debts'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _open(context, const BillsScreen()),
                   ),
-                ListTile(
+                if (me?.has('meals') ?? true) ListTile(
                   leading: const Icon(Icons.restaurant_outlined),
                   title: const Text('Meals'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(context, const MealsScreen()),
                 ),
-                ListTile(
+                if (me?.has('widgets') ?? true) ListTile(
                   leading: const Icon(Icons.dashboard_customize_outlined),
                   title: const Text('Widgets'),
                   subtitle: const Text('Your own screens: clock, agenda, reminders…'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(context, const WidgetsScreen()),
                 ),
-                ListTile(
+                if (me?.has('calendar') ?? true) ListTile(
                   leading: const Icon(Icons.calendar_month_outlined),
                   title: const Text('Calendar'),
                   subtitle: const Text('Activities and reminders'),
@@ -130,7 +130,7 @@ class MoreScreen extends ConsumerWidget {
           Card(
             child: Column(
               children: [
-                if (captureSupportedPlatform) const CapturedExpensesTile(),
+                if (captureSupportedPlatform && (me?.has('money') ?? true)) const CapturedExpensesTile(),
                 ListTile(
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('Settings'),

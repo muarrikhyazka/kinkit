@@ -139,6 +139,7 @@ export const api = {
   gamification: () => req('/gamification'),
   // --- family --- (household members / roles / allowance)
   family: () => req('/family'),
+  setModules: (disabled) => req('/family/modules', { method: 'PUT', body: JSON.stringify({ disabled }) }),
   updateHousehold: (payload) => req('/family', { method: 'PATCH', body: JSON.stringify(payload) }),
   addMember: (payload) => req('/family/members', { method: 'POST', body: JSON.stringify(payload) }),
   updateMember: (id, payload) => req(`/family/members/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),

@@ -247,7 +247,7 @@ func (app *App) sendDueReminders(ctx context.Context, now time.Time) (int, error
 	    m.telegram_user_id, m.discord_user_id, m.slack_user_id, m.matrix_user_id, COALESCE(NULLIF(m.display_name,''), split_part(m.email,'@',1), '')
 	  FROM reminder_occurrences o JOIN reminders r ON r.id=o.reminder_id JOIN users u ON u.id=o.account_id
 	  LEFT JOIN members m ON m.id=r.assignee_id
-	  WHERE r.active AND ((o.status='pending' AND o.due_at <= $1) OR (o.status='snoozed' AND o.snoozed_until <= $1))
+	  WHERE `+moduleOnSQL("reminders")+` AND r.active AND ((o.status='pending' AND o.due_at <= $1) OR (o.status='snoozed' AND o.snoozed_until <= $1))
 	  ORDER BY o.due_at LIMIT 500`, now)
 	if err != nil {
 		return 0, err
@@ -323,7 +323,7 @@ func (app *App) escalateReminders(ctx context.Context, now time.Time) (int, erro
 	  FROM reminder_occurrences o JOIN reminders r ON r.id=o.reminder_id JOIN users u ON u.id=o.account_id
 	  JOIN members e ON e.id=r.escalate_to
 	  LEFT JOIN members a ON a.id=r.assignee_id
-	  WHERE o.status='sent' AND o.escalated_at IS NULL AND r.escalate_after_minutes IS NOT NULL
+	  WHERE `+moduleOnSQL("reminders")+` AND o.status='sent' AND o.escalated_at IS NULL AND r.escalate_after_minutes IS NOT NULL
 	    AND o.sent_at + make_interval(mins => r.escalate_after_minutes) <= $1
 	  ORDER BY o.due_at LIMIT 500`, now)
 	if err != nil {

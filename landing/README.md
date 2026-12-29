@@ -112,6 +112,7 @@ The page should only claim what the code does. When a feature changes, find its 
 
 | Claim on the page | Where it's implemented |
 |---|---|
+| Switch features off per family, data kept | `backend-go/modules.go`, `react/src/pages/Features.jsx`, `mobile/lib/screens/settings_screen.dart` |
 | Quick add from any page; amount shorthand `25k` and `1.5m`; smart category memory; recent chips | `react/src/QuickAddSpending.jsx`, `react/src/SpendingForm.jsx`, `react/src/MoneyInput.jsx`; described in `react/src/docs/pages/add-spending.jsx` |
 | Budgets per category grouped Needs / Wants / Savings; budget vs actual tint (green, amber ≥80%, red over) | `react/src/pages/Budgeting.jsx`, `backend-go/budgeting.go` |
 | Budget alerts at 80% and >100% via Telegram/Discord/Slack/Matrix, sent by a check every few minutes; the "See it work" bubble quotes `alertText` verbatim | `backend-go/alerts.go`, `backend-go/money.go` (worker), toggle card in `react/src/pages/Budgeting.jsx` |

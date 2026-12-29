@@ -829,3 +829,6 @@ ALTER TABLE members ADD COLUMN IF NOT EXISTS google_sub TEXT UNIQUE;
 UPDATE members m SET google_sub = u.google_sub FROM users u
 WHERE u.id = m.account_id AND m.role = 'owner' AND m.google_sub IS NULL AND u.google_sub IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM members x WHERE x.google_sub = u.google_sub);
+
+-- Features the family switched off in Settings > Features (comma separated, see modules.go).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled_modules TEXT NOT NULL DEFAULT '';

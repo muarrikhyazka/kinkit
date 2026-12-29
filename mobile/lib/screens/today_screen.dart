@@ -35,8 +35,7 @@ class TodayScreen extends ConsumerWidget {
     final p = context.palette;
     final now = YearMonth.now();
     final today = ref.watch(todayProvider);
-    final spending = ref.watch(spendingProvider(now));
-    final report = ref.watch(reportProvider(now));
+    final showMoney = me?.has('money') ?? true;
     final money = ref.watch(moneyProvider);
     final serverGreeting = today.valueOrNull?.greeting ?? '';
 
@@ -45,7 +44,10 @@ class TodayScreen extends ConsumerWidget {
       ref.invalidate(todayProvider);
       ref.invalidate(reportProvider(now));
       ref.invalidate(spendingProvider(now));
-      await ref.read(spendingProvider(now).future);
+      try {
+        await ref.read(authProvider.notifier).refresh(); // picks up feature changes
+      } catch (_) {}
+      if (showMoney) await ref.read(spendingProvider(now).future);
     }
 
     return Scaffold(
@@ -79,6 +81,7 @@ class TodayScreen extends ConsumerWidget {
             const SizedBox(height: KSpace.s2),
             const GamificationCard(),
             _sectionsView(context, ref, today),
+            if (showMoney) ...[
             SectionTitle('Spent today',
                 trailing: ChevronLink(
                   'All spending',
@@ -86,7 +89,7 @@ class TodayScreen extends ConsumerWidget {
                       .push(MaterialPageRoute<void>(builder: (_) => const SpendingScreen(standalone: true))),
                 )),
             AsyncView<SpendingPage>(
-              value: spending,
+              value: ref.watch(spendingProvider(now)),
               onRetry: () => ref.invalidate(spendingProvider(now)),
               builder: (page) {
                 final today = todayIso();
@@ -123,7 +126,7 @@ class TodayScreen extends ConsumerWidget {
             ),
             const SectionTitle('This month'),
             AsyncView<MonthReport>(
-              value: report,
+              value: ref.watch(reportProvider(now)),
               onRetry: () => ref.invalidate(reportProvider(now)),
               builder: (r) => StatGrid(children: [
                 StatCard(label: 'Spent ${now.shortLabel}', value: money.format(r.expenseActual), accent: p.warning),
@@ -136,6 +139,7 @@ class TodayScreen extends ConsumerWidget {
                 ),
               ]),
             ),
+            ],
           ],
         ),
       ),

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { remindersApi, choresApi, notifySpendingChanged } from '../api'
 import { useApi } from '../useApi'
@@ -7,6 +7,7 @@ import { useToast } from '../Toast.jsx'
 import { SkeletonCard, SkeletonStats } from '../Skeleton.jsx'
 import { formatDue } from './Reminders.jsx'
 import Mascot from '../Mascot.jsx'
+import { moduleOn } from '../modules.js'
 import { IconBell, IconBroom, IconCart, IconBudget, IconBills, IconCalendar, IconCheck, IconClock } from '../icons.jsx'
 
 const SECTION_ICONS = { reminders: IconBell, chores: IconBroom, lists: IconCart, budget: IconBudget, bills: IconBills, coming_up: IconCalendar }
@@ -112,7 +113,7 @@ export default function Today() {
             <p className="muted">{dateLabel}</p>
           </div>
         </div>
-        {canManage(user) && (
+        {canManage(user) && moduleOn(user, 'reminders') && (
           <div className="page-header-controls">
             <Link to="/reminders?new=1" className="button-link secondary">+ Reminder</Link>
           </div>
@@ -131,7 +132,12 @@ export default function Today() {
         <div className="card today-empty">
           <Mascot pose="relax" size={120} />
           <p><strong>All clear for today.</strong></p>
-          <p className="muted">Add <Link to="/reminders">reminders</Link>, <Link to="/chores">chores</Link> or a <Link to="/lists">shopping list</Link> and they will show up here.</p>
+          {(() => {
+            const adds = [['reminders', 'reminders'], ['chores', 'chores'], ['lists', 'a shopping list']].filter(([m]) => moduleOn(user, m))
+            return adds.length > 0 && (
+              <p className="muted">Add {adds.map(([m, label], i) => <Fragment key={m}>{i > 0 && (i === adds.length - 1 ? ' or ' : ', ')}<Link to={`/${m}`}>{label}</Link></Fragment>)} and they will show up here.</p>
+            )
+          })()}
         </div>
       ) : (
         <div className="today-grid">

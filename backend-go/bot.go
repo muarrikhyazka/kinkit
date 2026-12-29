@@ -49,6 +49,10 @@ func botAuth(app *App, h func(http.ResponseWriter, *http.Request, *App, int64)) 
 			jsonError(w, http.StatusForbidden, "Set this bot's chat ID in Kinkit under Integrations first.")
 			return
 		}
+		if m := botModuleFor(r.URL.Path); m != "" && !app.moduleOn(r.Context(), aid, m) {
+			jsonError(w, http.StatusForbidden, moduleLabels[m]+" is turned off for your family. A family admin or parent can turn it on in Kinkit under Settings > Features.")
+			return
+		}
 		h(w, r, app, aid)
 	}
 }

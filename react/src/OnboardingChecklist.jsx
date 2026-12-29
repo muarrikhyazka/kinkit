@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, dataApi, onSpendingChanged } from './api'
 import { useSetup } from './useApi'
+import { useAuth } from './AuthContext.jsx'
+import { moduleOn } from './modules.js'
 import { IconCheck, IconClose, IconChevronRight } from './icons.jsx'
 
 const DISMISS_KEY = 'kinkit_onboarding_dismissed'
@@ -42,6 +44,7 @@ export default function OnboardingChecklist() {
   const [dismissed, setDismissed] = useState(readDismissed)
   const [state, setState] = useState(null) // { budget, spending, bot }
   const [nonce, setNonce] = useState(0)
+  const { user } = useAuth()
 
   useEffect(() => onSpendingChanged(() => setNonce(n => n + 1)), [])
 
@@ -60,7 +63,7 @@ export default function OnboardingChecklist() {
     return () => { alive = false }
   }, [dismissed, nonce])
 
-  if (dismissed || !state || !setup) return null
+  if (dismissed || !state || !setup || !moduleOn(user, 'money')) return null
 
   const steps = [
     { id: 'setup', done: categories.length > 0 && incomeSources.length > 0, to: '/settings/general', title: 'Set up income sources & categories', hint: 'Where your money comes from and what you spend it on.' },

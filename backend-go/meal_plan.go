@@ -878,6 +878,9 @@ func (app *App) sendMealPlans(ctx context.Context, now time.Time) (int, error) {
 		if tag.RowsAffected() == 0 {
 			continue // another instance claimed it
 		}
+		if !app.moduleOn(ctx, d.aid, "meals") {
+			continue
+		}
 		plan, err := app.buildMealPlan(ctx, d.aid, false, now)
 		if err != nil {
 			return sent, err

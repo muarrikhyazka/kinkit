@@ -26,6 +26,14 @@ class _Empty extends StatelessWidget {
   }
 }
 
+class MoneyOffPage extends StatelessWidget {
+  const MoneyOffPage({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const _Empty('Money is turned off for this family. Pick a widget board for this screen on the Widgets page.');
+}
+
 class _Panel extends StatelessWidget {
   const _Panel({required this.title, required this.child, this.trailing});
   final String title;

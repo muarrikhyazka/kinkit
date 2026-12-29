@@ -1027,6 +1027,7 @@ a.onboarding-step:hover .chev { color: var(--primary); transform: translateX(2px
 .theme-option input { position: absolute; opacity: 0; pointer-events: none; }
 .theme-option:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
 .theme-option-label { font-weight: 600; }
+.feature-option input { position: static; opacity: 1; pointer-events: auto; margin-right: var(--s-2); }
 .page-header.in-tabs { margin-top: -.25rem; }
 .logged-by { font-size: var(--fs-xs); margin-top: .1rem; }
 

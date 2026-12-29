@@ -8,6 +8,7 @@ import { KinkitLogo } from '../icons.jsx'
 import WidgetBoard from '../WidgetBoard.jsx'
 import { backdropStyle, normalizeHex } from '../widgetColors.js'
 import '../widgets.css'
+import { moduleOn } from '../modules.js'
 
 const REFRESH_MS = 60_000 // auto-refresh for an always-on screen (TV/car head unit)
 
@@ -26,6 +27,7 @@ export default function TVView({ token }) {
   const [family, setFamily] = useState('')
   const [board, setBoard] = useState(null) // widget board this link shows: {name, layout:{widgets}, cards, timezone}
   const auth = useAuth()
+  const [tvMoneyOff, setTvMoneyOff] = useState(false)
   // Current month, re-evaluated on every refresh so an always-on screen
   // rolls over to the new month by itself.
   const [period, setPeriod] = useState(currentPeriod)
@@ -38,7 +40,7 @@ export default function TVView({ token }) {
           .then(d => {
             if (d.currency) setCurrency(d.currency, d.fx_rate)
             setFamily((d.household_name || d.display_name || '').trim())
-            setReport(d.report); setTrend(d.trend); setPeriod({ year: d.year, month: d.month }); setError('')
+            setReport(d.report); setTrend(d.trend); setTvMoneyOff(!!d.money_off); setPeriod({ year: d.year, month: d.month }); setError('')
             setBoard(d.board ? { name: d.board.name, widgets: d.board.layout?.widgets || [], background: normalizeHex(d.board.layout?.background), cards: d.cards || {}, timezone: d.timezone } : null)
           })
           .catch(e => {
@@ -88,6 +90,9 @@ export default function TVView({ token }) {
         <WidgetBoard widgets={board.widgets} cards={board.cards} tz={board.timezone} display />
       </div>
     )
+  }
+  if (token ? tvMoneyOff : !moduleOn(auth?.user, 'money')) {
+    return <div className="tv-view tv-error" role="status">Money is turned off for this family. Choose a widget board for this screen on the Widgets page.</div>
   }
   const netFlow = report.total_income - report.budgeted_expenses
   const topExpenses = [...report.expenses_list]

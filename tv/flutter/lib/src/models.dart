@@ -192,6 +192,7 @@ class TvData {
     this.householdName,
     required this.report,
     required this.trend,
+    this.moneyOff = false,
     this.board,
   });
 
@@ -212,6 +213,7 @@ class TvData {
       householdName: (family is String && family.trim().isNotEmpty) ? family.trim() : null,
       report: TvReport.fromJson(_map(j['report'])),
       trend: _list(j['trend']).map(TvTrendPoint.fromJson).toList(),
+      moneyOff: j['money_off'] == true,
       board: j['board'] is Map ? _parseBoard(_map(j['board']), _map(j['cards'])) : null,
     );
   }
@@ -231,6 +233,7 @@ class TvData {
   final String? householdName; // family name; the header falls back to displayName
   final TvReport report;
   final List<TvTrendPoint> trend; // oldest first
+  final bool moneyOff; // the family switched Money off
   final TvBoard? board; // widget board chosen for this link, if any
 }
 

@@ -153,6 +153,7 @@
         expenses: []
       },
       trend: [],
+      moneyOff: json.money_off === true,
       board: null
     };
     // A link tied to a widget board also carries that board + its widget cards.
@@ -587,6 +588,8 @@
     if (d.board) {
       pages = [function () { return pageBoard(d); }];
       $('v-month').textContent = d.board.name;
+    } else if (d.moneyOff) {
+      pages = [function () { return '<div class="empty">' + MASCOT_THINK + 'Money is turned off for this family. Pick a widget board for this screen on the Widgets page.</div>'; }];
     }
     state.pageCount = pages.length;
     if (state.page >= pages.length) state.page = 0;

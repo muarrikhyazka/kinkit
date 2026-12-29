@@ -156,6 +156,8 @@ No cookies and no custom headers; the token goes in the query string. `401` mean
   "fx_rate": 1,                    // number, currency per 1 IDR, pinned for the household (absent if unknown)
   "display_name": "John Smith",    // string or null. Owner's name; header fallback when household_name is ""
   "household_name": "The Smiths",  // string, family name (default "<Name>'s Family"). Shown next to the logo
+  "money_off": false,              // the family switched Money off (Settings > Features): report is zeroed, trend empty,
+                                   //   and with no board the TV shows a short notice instead of the month pages
   "board": null,                   // widget board this link shows, or null = the classic month summary:
                                    //   {"id": 3, "name": "Living-room TV", "layout": {"background"?: "#rrggbb", "widgets": [{"id","type","w","h","text"?,"color"?: "#rrggbb"}]}}
                                    //   w = columns of 12 (1-12), h = rows (1-4); types: clock, agenda, reminders, chores,

@@ -694,7 +694,7 @@ func (app *App) handleCalendar(w http.ResponseWriter, r *http.Request) {
 		}
 		out["activities"] = acts
 	}
-	if wantRems {
+	if wantRems && app.moduleOn(ctx, aid, "reminders") {
 		now := time.Now().UTC()
 		startUTC := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, loc).UTC()
 		endUTC := time.Date(to.Year(), to.Month(), to.Day()+1, 0, 0, 0, 0, loc).UTC()

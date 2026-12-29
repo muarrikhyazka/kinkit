@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/models.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../widgets/k_app_bar.dart';
@@ -12,18 +13,23 @@ import 'spending_screen.dart';
 
 /// Money section (web nav "Money": Dashboard, Transactions, Budget, Savings).
 /// Kids see Dashboard + Spending only (routes.jsx READERS rule).
+/// Whether the Money section has any page for this member.
+bool hasMoneySection(Me? me) => me == null || me.has('money') || (me.canReadMoney && me.has('savings'));
+
 class MoneyScreen extends ConsumerWidget {
   const MoneyScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final readMoney = ref.watch(meProvider)?.canReadMoney ?? false;
+    final me = ref.watch(meProvider);
+    final readMoney = me?.canReadMoney ?? false;
+    final money = me?.has('money') ?? true;
     final tabs = <(String, Widget)>[
-      ('Dashboard', const DashboardScreen(embedded: true)),
-      ('Spending', const SpendingScreen()),
-      if (readMoney) ('Income', const IncomeScreen()),
-      if (readMoney) ('Budget', const BudgetScreen(embedded: true)),
-      if (readMoney) ('Goals', const GoalsScreen(embedded: true)),
+      if (money) ('Dashboard', const DashboardScreen(embedded: true)),
+      if (money) ('Spending', const SpendingScreen()),
+      if (money && readMoney) ('Income', const IncomeScreen()),
+      if (money && readMoney) ('Budget', const BudgetScreen(embedded: true)),
+      if (readMoney && (me?.has('savings') ?? true)) ('Goals', const GoalsScreen(embedded: true)),
     ];
     return DefaultTabController(
       key: ValueKey(tabs.length),

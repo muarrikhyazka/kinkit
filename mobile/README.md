@@ -177,6 +177,7 @@ per entry. Edit forms prefill the converted value and don't re-send an unchanged
 | Server check | Login | `GET /api/ping` |
 | Currency formatting | all | `GET /api/me` (`currency`, `fx_rate`), `GET /api/fx-rates` |
 | Categories / income sources | Quick add, Budget | `GET /api/setup` |
+| Features on/off (owner/parent; hides tabs, More rows, town buildings and add-spending) | Settings > Features (web: `/settings/features`) | `PUT /api/family/modules` `{disabled: [...]}`, `GET /api/me` (`disabled_modules`, re-read on Today pull-to-refresh) |
 | Today | Today | `GET /api/today` (greeting + sections; item actions call the reminder/chore endpoints below), `GET /api/spending?year&month&per_page`, `GET /api/report/{y}/{m}`, `GET /api/gamification` |
 | Dashboard (month summary) | Money > Dashboard | `GET /api/report/{y}/{m}`, `GET /api/report/month-compare/{y}/{m}`, `GET /api/spending?year&month&page&per_page` |
 | Spending list / delete / check | Money > Spending | `GET /api/spending`, `DELETE /api/spending/{id}`, `PATCH /api/spending/{id}` `{checked}` |

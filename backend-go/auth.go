@@ -454,6 +454,7 @@ func (app *App) handleMe(w http.ResponseWriter, r *http.Request) {
 		resp["is_admin"] = isAdmin
 		resp["household_name"] = householdName(household, ownerName)
 	}
+	resp["disabled_modules"] = app.disabledModules(r.Context(), m.AccountID)
 	if _, rate := app.householdRate(r.Context(), m.AccountID); rate > 0 {
 		resp["fx_rate"] = rate
 	}

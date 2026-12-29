@@ -139,7 +139,7 @@ type alertChannel struct{ platform, token, chatID string }
 // Errors for one account are logged and do not stop the others.
 func (app *App) checkBudgetAlerts(ctx context.Context, now time.Time) error {
 	rows, err := app.DB.Query(ctx, `SELECT u.id, COALESCE(u.currency,'IDR') FROM users u
-	  WHERE u.alerts_enabled AND NOT u.is_disabled AND EXISTS (
+	  WHERE u.alerts_enabled AND NOT u.is_disabled AND `+moduleOnSQL("money")+` AND EXISTS (
 	    SELECT 1 FROM integrations i WHERE i.account_id=u.id AND i.enabled
 	      AND COALESCE(i.chat_id,'') <> '' AND COALESCE(i.platform_token,'') <> '')`)
 	if err != nil {

@@ -14,6 +14,7 @@ import {
   parseISO, toISO, zoned, itemTime,
 } from '../calendar.js'
 import '../calendar.css'
+import { moduleOn } from '../modules.js'
 
 const VIEW_KEY = 'kinkit_calendar_view'
 const VIEWS = [['month', 'Month'], ['week', 'Week'], ['day', 'Day'], ['agenda', 'Agenda']]
@@ -84,7 +85,7 @@ export default function Calendar() {
     <div className="cal-page">
       <PageHeader
         title="Calendar"
-        subtitle="Family activities, plus reminders, in one place."
+        subtitle={moduleOn(user, 'reminders') ? 'Family activities, plus reminders, in one place.' : 'Family activities in one place.'}
         actions={manager && <button onClick={() => setEditing({ date: selected || cursor })}><IconPlus width={16} height={16} aria-hidden="true" /> New activity</button>}
       />
       <div className="cal-toolbar">
@@ -100,7 +101,7 @@ export default function Calendar() {
       </div>
       <div className="cal-layers">
         <label><input type="checkbox" checked={showActs} onChange={e => setShowActs(e.target.checked)} /> Activities</label>
-        <label><input type="checkbox" checked={showRems} onChange={e => setShowRems(e.target.checked)} /> <IconBell width={13} height={13} aria-hidden="true" /> Reminders</label>
+        {moduleOn(user, 'reminders') && <label><input type="checkbox" checked={showRems} onChange={e => setShowRems(e.target.checked)} /> <IconBell width={13} height={13} aria-hidden="true" /> Reminders</label>}
       </div>
       {cal.error && <div className="error-box">{cal.error}</div>}
       {!cal.data && !cal.error ? <SkeletonCard lines={8} /> : (

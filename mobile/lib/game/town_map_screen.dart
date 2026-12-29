@@ -15,6 +15,7 @@ import '../screens/reminders_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/today_screen.dart';
 import '../screens/widgets_screen.dart';
+import '../state/providers.dart';
 import '../theme.dart';
 import '../widgets/k_app_bar.dart';
 import '../widgets/mascot.dart';
@@ -78,7 +79,12 @@ class _TownMapScreenState extends ConsumerState<TownMapScreen> {
   };
 
   final FocusNode _focus = FocusNode(debugLabel: 'Town map');
-  final TownGrid _grid = buildGrid();
+  List<Building> get _buildings {
+    final me = ref.read(meProvider);
+    return buildingsFor((m) => me?.has(m) ?? true, money: hasMoneySection(me));
+  }
+
+  TownGrid get _grid => buildGrid(buildings: _buildings);
 
   Pos _pos = kSpawn;
   Dir _facing = Dir.up;
@@ -96,7 +102,7 @@ class _TownMapScreenState extends ConsumerState<TownMapScreen> {
 
   void _move(Dir d) {
     if (_opening) return;
-    final r = step(_pos, d, _grid);
+    final r = step(_pos, d, _grid, _buildings);
     setState(() {
       _pos = r.pos;
       _facing = r.facing;
@@ -153,7 +159,7 @@ class _TownMapScreenState extends ConsumerState<TownMapScreen> {
     if (event is KeyDownEvent &&
         node.hasPrimaryFocus &&
         (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.space)) {
-      final ahead = doorAhead(_pos, _facing);
+      final ahead = doorAhead(_pos, _facing, _buildings);
       if (ahead != null) _open(ahead);
       return KeyEventResult.handled;
     }
@@ -172,8 +178,9 @@ class _TownMapScreenState extends ConsumerState<TownMapScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(meProvider); // rebuild when features change
     final p = context.palette;
-    final ahead = doorAhead(_pos, _facing);
+    final ahead = doorAhead(_pos, _facing, _buildings);
     final status = ahead == null
         ? 'Use the pad or arrow keys to walk. Walk into a door to open a page.'
         : '${ahead.label} is ahead. Walk in or press Open.';
@@ -267,7 +274,7 @@ class _TownMapScreenState extends ConsumerState<TownMapScreen> {
                     Positioned.fill(
                       child: CustomPaint(painter: _TownPainter(tile: tile, palette: p)),
                     ),
-                    for (final b in kBuildings) _buildingWidget(b, tile, p),
+                    for (final b in _buildings) _buildingWidget(b, tile, p),
                     AnimatedPositioned(
                       duration: duration,
                       curve: Curves.linear,

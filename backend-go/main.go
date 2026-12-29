@@ -198,6 +198,7 @@ func newRouter(app *App) http.Handler {
 		RegisterInternalRoutes(api, app)     // service-token authenticated /api/internal/*
 		RegisterGamificationRoutes(api, app) // points/streak/badge
 		RegisterFamilyRoutes(api, app)       // --- family --- household members/roles/allowance
+		RegisterModuleRoutes(api, app)       // --- modules --- switch features on/off (modules.go)
 		RegisterMoneyRoutes(api, app)        // --- money ---: recurring/income/goals/budget actuals/alerts
 		RegisterDataRoutes(api, app)         // --- data ---: export/import, receipts, dashboard layout, TV links
 		RegisterReminderRoutes(api, app)     // --- reminders ---: reminders, today, household tz/digest, chat link, bot

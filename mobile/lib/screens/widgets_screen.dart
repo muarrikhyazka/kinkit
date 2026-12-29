@@ -226,7 +226,7 @@ class _WidgetsScreenState extends ConsumerState<WidgetsScreen> {
         PopupMenuButton<WidgetTypeInfo>(
           tooltip: 'Add a widget',
           onSelected: (t) => setState(() => draft.add(WidgetItem(id: 'w${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}', type: t.type, w: t.w, h: t.h))),
-          itemBuilder: (_) => [for (final t in catalog?.widgets ?? const <WidgetTypeInfo>[]) PopupMenuItem(value: t, child: Text(t.label))],
+          itemBuilder: (_) => [for (final t in (catalog?.widgets ?? const <WidgetTypeInfo>[]).where((t) => !t.off)) PopupMenuItem(value: t, child: Text(t.label))],
           child: const Chip(avatar: Icon(Icons.add, size: 18), label: Text('Add a widget')),
         ),
         const SizedBox(height: 8),

@@ -12,6 +12,8 @@ import Goals from './pages/Goals.jsx'
 import Family from './pages/Family.jsx'
 import Members from './pages/Members.jsx'
 import Account from './pages/Account.jsx'
+import Features from './pages/Features.jsx'
+import { moduleOn } from './modules.js'
 import ImportExport from './pages/ImportExport.jsx'
 import DisplaySettings from './pages/DisplaySettings.jsx'
 import Today from './pages/Today.jsx'
@@ -49,6 +51,7 @@ import { IconDashboard, IconBudget, IconSpending, IconSetup, IconShield, IconTod
  *   placement: 'bottom' -> pinned to the sidebar bottom (settings-like)
  *   group:     sidebar group heading shown above the first item of a run
  *              of items with the same group (e.g. 'Money')
+ *   module:    feature key (modules.js); the page is hidden when the family turned it off
  *   nav:       false to register the route without any nav entry (the game-mode
  *              town map at /world uses this; it also has no building of its own)
  */
@@ -58,31 +61,31 @@ const READERS = ['owner', 'parent', 'viewer']
 
 export const APP_ROUTES = [
   { path: '', label: 'Today', Icon: IconToday, Component: Today, area: 'tenant', mobile: 'tab' },
-  { path: 'calendar', label: 'Calendar', Icon: IconCalendar, Component: Calendar, area: 'tenant', mobile: 'more' },
-  { path: 'reminders', label: 'Reminders', Icon: IconBell, Component: Reminders, area: 'tenant', mobile: 'tab' },
-  { path: 'dashboard', label: 'Dashboard', Icon: IconDashboard, Component: Dashboard, area: 'tenant', mobile: 'more', group: 'Money' },
+  { path: 'calendar', module: 'calendar', label: 'Calendar', Icon: IconCalendar, Component: Calendar, area: 'tenant', mobile: 'more' },
+  { path: 'reminders', module: 'reminders', label: 'Reminders', Icon: IconBell, Component: Reminders, area: 'tenant', mobile: 'tab' },
+  { path: 'dashboard', module: 'money', label: 'Dashboard', Icon: IconDashboard, Component: Dashboard, area: 'tenant', mobile: 'more', group: 'Money' },
   {
-    path: 'transactions', label: 'Transactions', Icon: IconSpending, area: 'tenant', mobile: 'tab', group: 'Money',
+    path: 'transactions', module: 'money', label: 'Transactions', Icon: IconSpending, area: 'tenant', mobile: 'tab', group: 'Money',
     tabs: [
       { path: 'spending', label: 'Spending', Component: Spending },
       { path: 'income', label: 'Income', Component: Income, roles: READERS },
       { path: 'recurring', label: 'Recurring', Component: Recurring, roles: READERS },
     ],
   },
-  { path: 'budget', label: 'Budget', Icon: IconBudget, Component: Budgeting, area: 'tenant', mobile: 'more', roles: READERS, group: 'Money' },
-  { path: 'bills', label: 'Bills', Icon: IconBills, Component: Bills, area: 'tenant', mobile: 'more', group: 'Money' },
+  { path: 'budget', module: 'money', label: 'Budget', Icon: IconBudget, Component: Budgeting, area: 'tenant', mobile: 'more', roles: READERS, group: 'Money' },
+  { path: 'bills', module: 'bills', label: 'Bills', Icon: IconBills, Component: Bills, area: 'tenant', mobile: 'more', group: 'Money' },
   {
-    path: 'savings', label: 'Savings', Icon: IconGoal, area: 'tenant', mobile: 'more', roles: READERS, group: 'Money',
+    path: 'savings', module: 'savings', label: 'Savings', Icon: IconGoal, area: 'tenant', mobile: 'more', roles: READERS, group: 'Money',
     tabs: [
       { path: 'goals', label: 'Goals', Component: Goals },
       { path: 'assets', label: 'Assets', Component: Assets },
     ],
   },
-  { path: 'family', label: 'Leaderboard', Icon: IconLeaderboard, Component: Family, area: 'tenant', mobile: 'more', group: 'Family' },
-  { path: 'chores', label: 'Chores', Icon: IconChores, Component: Chores, area: 'tenant', mobile: 'tab', group: 'Family' },
-  { path: 'lists', label: 'Lists', Icon: IconList, Component: Lists, area: 'tenant', mobile: 'more', group: 'Family' },
-  { path: 'meals', label: 'Meals', Icon: IconMeals, Component: MealPlan, area: 'tenant', mobile: 'more', group: 'Family' },
-  { path: 'widgets', label: 'Widgets', Icon: IconWidgets, Component: Widgets, area: 'tenant', mobile: 'more', group: 'Family' },
+  { path: 'family', module: 'leaderboard', label: 'Leaderboard', Icon: IconLeaderboard, Component: Family, area: 'tenant', mobile: 'more', group: 'Family' },
+  { path: 'chores', module: 'chores', label: 'Chores', Icon: IconChores, Component: Chores, area: 'tenant', mobile: 'tab', group: 'Family' },
+  { path: 'lists', module: 'lists', label: 'Lists', Icon: IconList, Component: Lists, area: 'tenant', mobile: 'more', group: 'Family' },
+  { path: 'meals', module: 'meals', label: 'Meals', Icon: IconMeals, Component: MealPlan, area: 'tenant', mobile: 'more', group: 'Family' },
+  { path: 'widgets', module: 'widgets', label: 'Widgets', Icon: IconWidgets, Component: Widgets, area: 'tenant', mobile: 'more', group: 'Family' },
   {
     path: 'settings', label: 'Settings', Icon: IconSetup, area: 'tenant', mobile: 'more', placement: 'bottom',
     tabs: [
@@ -92,6 +95,7 @@ export const APP_ROUTES = [
       { path: 'bots', label: 'Bots', Component: Integrations, roles: MANAGERS },
       { path: 'chat-keywords', label: 'Chat keywords', Component: BotKeywords, roles: MANAGERS },
       { path: 'data', label: 'Data & devices', Component: ImportExport, roles: MANAGERS },
+      { path: 'features', label: 'Features', Component: Features, roles: MANAGERS },
       { path: 'display', label: 'Display', Component: DisplaySettings },
     ],
   },
@@ -126,7 +130,7 @@ export const LEGACY_REDIRECTS = {
 }
 
 const roleOf = user => user?.role || 'owner' // legacy sessions without a role are the owner
-export const canSee = (item, user) => (item.roles || ALL).includes(roleOf(user))
+export const canSee = (item, user) => (item.roles || ALL).includes(roleOf(user)) && (!item.module || moduleOn(user, item.module))
 export const visibleTabs = (route, user) => (route.tabs || []).filter(t => canSee(t, user))
 
 export const routeTo = r => '/' + r.path

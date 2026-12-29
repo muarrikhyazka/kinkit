@@ -330,6 +330,8 @@ class KinkitApi {
 
   Future<FamilyData> family() async => FamilyData.fromJson(asJson(await _get('/family')));
 
+  Future<void> setModules(List<String> disabled) => _send('PUT', '/family/modules', body: {'disabled': disabled});
+
   Future<Gamification> gamification() async => Gamification.fromJson(asJson(await _get('/gamification')));
 
   // household (Today / chores / lists / reminders)

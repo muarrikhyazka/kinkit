@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../api/api_client.dart';
+import '../api/modules.dart';
 import '../capture/capture_channel.dart';
 import '../capture/capture_providers.dart';
 import '../config.dart';
@@ -79,7 +80,7 @@ class SettingsScreen extends ConsumerWidget {
           ),
           const _NavigationSection(),
           const PhoneSection(),
-          if (captureSupportedPlatform) const _ExpenseCaptureSection(),
+          if (captureSupportedPlatform && (me?.has('money') ?? true)) const _ExpenseCaptureSection(),
           const SectionTitle('Family'),
           Card(
             child: Column(
@@ -109,6 +110,7 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          if (me?.canManage ?? false) const _FeaturesSection(),
           const _MembersSection(),
           const _AccountSection(),
           const SecuritySection(),
@@ -172,6 +174,58 @@ String _roleLabel(String role) {
       return 'Viewer';
   }
   return role.isEmpty ? role : role[0].toUpperCase() + role.substring(1);
+}
+
+/// Which features this family uses (web: Settings > Features).
+class _FeaturesSection extends ConsumerStatefulWidget {
+  const _FeaturesSection();
+
+  @override
+  ConsumerState<_FeaturesSection> createState() => _FeaturesSectionState();
+}
+
+class _FeaturesSectionState extends ConsumerState<_FeaturesSection> {
+  bool _busy = false;
+
+  Future<void> _toggle(String key, bool on) async {
+    final off = ref.read(meProvider)?.disabledModules ?? const <String>[];
+    setState(() => _busy = true);
+    try {
+      await ref.read(apiProvider).setModules([...off.where((k) => k != key), if (!on) key]);
+      await ref.read(authProvider.notifier).refresh();
+    } catch (e) {
+      if (mounted) showSnack(context, '$e', error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(meProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle('Features'),
+        Card(
+          child: ExpansionTile(
+            leading: const Icon(Icons.tune),
+            title: const Text('Features'),
+            subtitle: const Text('Turn off what your family does not use. Nothing is deleted.'),
+            children: [
+              for (final m in kModules)
+                SwitchListTile(
+                  title: Text(m.label),
+                  subtitle: Text(m.hint),
+                  value: me?.has(m.key) ?? true,
+                  onChanged: _busy ? null : (v) => _toggle(m.key, v),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// Read-only household list (web: Settings > Members). Adding, editing and

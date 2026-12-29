@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -25,7 +26,8 @@ func init() {
 // runTodayProviders builds all sections concurrently, preserving provider
 // order. Sections with no items and no summary are dropped.
 func runTodayProviders(ctx context.Context, app *App, aid int64, m memberInfo, day time.Time) []TodaySection {
-	provs := listTodayProviders()
+	off := app.disabledModules(ctx, aid)
+	provs := slices.DeleteFunc(listTodayProviders(), func(p namedTodayProvider) bool { return slices.Contains(off, todayModules[p.key]) })
 	results := make([]*TodaySection, len(provs))
 	done := make(chan struct{}, len(provs))
 	for i, p := range provs {

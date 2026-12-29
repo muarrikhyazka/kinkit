@@ -11,6 +11,7 @@ import Modal from './Modal.jsx'
 import OnboardingChecklist from './OnboardingChecklist.jsx'
 import { IconLogout, IconCollapse, IconExpand, IconMenu, IconSun, IconMoon, IconPlus, IconMore, IconClose, IconGuide, IconChevronRight, IconChevronDown, IconMap, KinkitLogo } from './icons.jsx'
 import { useNavMode, readNavMode } from './game/navMode.js'
+import { moduleOn } from './modules.js'
 import './game/game-shell.css'
 
 const COLLAPSE_KEY = 'kinkit_sidebar_collapsed'
@@ -84,8 +85,10 @@ export default function Layout() {
   const game = navMode === 'game' && !isAdmin // super admins have no town map
   const onWorld = location.pathname === '/world'
   const familyName = (user?.household_name || '').trim()
-  const canAdd = !isAdmin && canLogSpending(user)
-  const canAddIncome = !isAdmin && canManage(user)
+  const money = moduleOn(user, 'money')
+  const points = !isAdmin && moduleOn(user, 'leaderboard')
+  const canAdd = !isAdmin && money && canLogSpending(user)
+  const canAddIncome = !isAdmin && money && canManage(user)
   const links = navRoutes(isAdmin ? 'admin' : 'tenant', user)
   const mainLinks = links.filter(r => r.placement !== 'bottom')
   const bottomLinks = links.filter(r => r.placement === 'bottom')
@@ -189,7 +192,7 @@ export default function Layout() {
               </button>
             </li>
           )}
-          {!isAdmin && (
+          {points && (
             <li><GamificationBadge collapsed={collapsed} refreshKey={gamiRefresh} /></li>
           )}
           {mainLinks.map((r, i) => {
@@ -260,7 +263,7 @@ export default function Layout() {
                   <IconPlus width={18} height={18} aria-hidden="true" /> <span className="hud-label">{canAddIncome ? 'Add' : 'Add spending'}</span>
                 </button>
               )}
-              <GamificationBadge collapsed refreshKey={gamiRefresh} />
+              {points && <GamificationBadge collapsed refreshKey={gamiRefresh} />}
             </div>
             <div className="game-hud-group">
               <ConnStatus serverOnline={serverOnline} queueSize={queueSize} />
@@ -273,7 +276,7 @@ export default function Layout() {
           </nav>
         )}
         <FailedSyncBanner items={failedItems} onDismiss={dismissFailed} />
-        {canAddIncome && location.pathname === '/' && <OnboardingChecklist />}
+        {!isAdmin && canManage(user) && location.pathname === '/' && <OnboardingChecklist />}
         <Outlet />
       </main>
 
@@ -300,7 +303,7 @@ export default function Layout() {
 
       {moreOpen && !game && (
         <Modal title="More" onClose={() => setMoreOpen(false)} className="sheet">
-          {!isAdmin && <GamificationBadge refreshKey={gamiRefresh} />}
+          {points && <GamificationBadge refreshKey={gamiRefresh} />}
           <ul className="sheet-links">
             {moreLinks.map(r => (
               <li key={r.path}>

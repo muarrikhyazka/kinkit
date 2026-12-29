@@ -197,6 +197,7 @@ func (app *App) handleRevokeTVToken(w http.ResponseWriter, r *http.Request) {
 //	{year, month, currency, display_name, household_name (family name, default "<Name>'s Family"),
 //	 board: widget board for this link or null, cards: {widgetType: card} for that board (see widgets.go),
 //	 timezone/now: only with a board,
+//	 money_off (Money switched off: report is zeroed, trend empty),
 //	 report: {total_income, budgeted_expenses, savings, left_for_budgeting, expenses_list:[...]},
 //	 trend: [{year, month, income, expense}] (6 months ending this UTC month)}
 func (app *App) handleTVData(w http.ResponseWriter, r *http.Request) {
@@ -236,8 +237,14 @@ func (app *App) handleTVData(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
+	moneyOff := !app.moduleOn(ctx, aid, "money")
+	if moneyOff { // zeroed, not omitted, so older TV apps still parse it
+		report = map[string]any{"total_income": 0, "income_actual": 0, "budgeted_expenses": 0, "savings": 0, "left_for_budgeting": 0, "expenses_list": []tvExpense{}}
+		trend = []tvTrendRow{}
+	}
 	out := map[string]any{
-		"year": year, "month": month, "currency": currency, "display_name": display,
+		"money_off": moneyOff,
+		"year":      year, "month": month, "currency": currency, "display_name": display,
 		"household_name": strings.TrimSpace(family), "report": report, "trend": trend,
 		"fx_rate": app.ratesFor(ctx, aid)[currency],
 		"board":   nil, "cards": map[string]widgetCard{},

@@ -62,6 +62,9 @@ class Me {
   final bool hasPassword;
   final bool googleLinked;
 
+  /// Feature keys the family switched off (modules.dart).
+  final List<String> disabledModules;
+
   const Me({
     required this.authenticated,
     this.accountId = 0,
@@ -77,6 +80,7 @@ class Me {
     this.totpEnabled = false,
     this.hasPassword = true,
     this.googleLinked = false,
+    this.disabledModules = const [],
   });
 
   factory Me.fromJson(Json j) => Me(
@@ -94,6 +98,7 @@ class Me {
         totpEnabled: asBool(j['totp_enabled']),
         hasPassword: j['has_password'] == null || asBool(j['has_password']),
         googleLinked: asBool(j['google_linked']),
+        disabledModules: [for (final m in j['disabled_modules'] is List ? j['disabled_modules'] as List : const []) '$m'],
       );
 
   /// owner (Family admin)/parent run the household (budget edits, family management).
@@ -103,7 +108,9 @@ class Me {
   bool get canReadMoney => role != 'kid';
 
   /// Viewers are read-only; kids may add spending.
-  bool get canAddSpending => role != 'viewer';
+  bool get canAddSpending => role != 'viewer' && has('money');
+
+  bool has(String module) => !disabledModules.contains(module);
 
   bool get isKid => role == 'kid';
 }
@@ -1577,13 +1584,15 @@ class WidgetBoard {
 class WidgetTypeInfo {
   final String type, label, description;
   final int w, h;
-  const WidgetTypeInfo({required this.type, required this.label, this.description = '', this.w = 4, this.h = 2});
+  final bool off; // its feature is switched off
+  const WidgetTypeInfo({required this.type, required this.label, this.description = '', this.w = 4, this.h = 2, this.off = false});
   factory WidgetTypeInfo.fromJson(Json j) => WidgetTypeInfo(
         type: asString(j['type']),
         label: asString(j['label']),
         description: asString(j['description']),
         w: asInt(j['w'], 4),
         h: asInt(j['h'], 2),
+        off: asBool(j['off']),
       );
 }
 

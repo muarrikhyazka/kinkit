@@ -138,7 +138,7 @@ export default function Widgets() {
           <>
             <select aria-label="Add a widget" value="" onChange={e => { if (e.target.value) addWidget(e.target.value) }}>
               <option value="">+ Add a widget…</option>
-              {(catalog.data?.widgets || []).map(w => <option key={w.type} value={w.type}>{w.label}</option>)}
+              {(catalog.data?.widgets || []).filter(w => !w.off).map(w => <option key={w.type} value={w.type}>{w.label}</option>)}
             </select>
             <ColorPicker value={draftBg} onChange={setDraftBg} label="Board background" buttonText="Background" className="secondary" />
             <button onClick={saveLayout} disabled={busy}>Save layout</button>

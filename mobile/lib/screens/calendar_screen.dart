@@ -219,7 +219,7 @@ class _CalendarPanelState extends ConsumerState<CalendarPanel> {
                   selected: _showActs,
                   onSelected: (v) => setState(() => _showActs = v || !_showRems),
                 ),
-                FilterChip(
+                if (ref.watch(meProvider)?.has('reminders') ?? true) FilterChip(
                   avatar: const Icon(Icons.notifications_none, size: 16),
                   label: const Text('Reminders'),
                   selected: _showRems,

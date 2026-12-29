@@ -120,6 +120,13 @@ void main() {
     expect(kSpawn, today.below);
   });
 
+  test('switched-off features leave the town', () {
+    final ids = [for (final b in buildingsFor((m) => m != 'meals', money: false)) b.id];
+    expect(ids, isNot(contains('meals')));
+    expect(ids, isNot(contains('money')));
+    expect(ids, containsAll(['today', 'settings', 'chores']));
+  });
+
   group('ground tones', () {
     double contrast(Color a, Color b) {
       final la = a.computeLuminance(), lb = b.computeLuminance();

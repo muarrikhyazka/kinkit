@@ -164,6 +164,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
   List<Widget> _pages(TvData d, Money money) {
     // A link tied to a widget board shows just that board (web Widgets page).
     if (d.board != null) return [BoardPage(board: d.board!, money: money)];
+    if (d.moneyOff) return const [MoneyOffPage()];
     final cats = d.report.activeCategories;
     final chunks = <List<TvExpense>>[];
     for (var i = 0; i < cats.length; i += BudgetPage.perPage) {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/data_providers.dart';
+import '../state/providers.dart';
 import '../theme.dart';
 import 'steps_icon.dart';
 
@@ -106,6 +107,7 @@ class GamificationBadge extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final g = ref.watch(gamificationProvider).valueOrNull;
+    if (!(ref.watch(meProvider)?.has('leaderboard') ?? true)) return const SizedBox.shrink();
     if (g == null) return const SizedBox.shrink();
     final p = context.palette;
     final lv = g.myLevelNumber;
@@ -174,6 +176,7 @@ class GamificationCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final g = ref.watch(gamificationProvider).valueOrNull;
+    if (!(ref.watch(meProvider)?.has('leaderboard') ?? true)) return const SizedBox.shrink();
     if (g == null) return const SizedBox.shrink();
     final p = context.palette;
     final lv = g.myLevelNumber;
