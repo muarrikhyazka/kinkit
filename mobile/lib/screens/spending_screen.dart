@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../util/dates.dart';
 import '../util/money.dart';
 import '../widgets/async_view.dart';
+import '../widgets/event_field.dart';
 import '../widgets/month_picker.dart';
 import '../widgets/quick_add_sheet.dart';
 
@@ -60,6 +61,28 @@ class _SpendingScreenState extends ConsumerState<SpendingScreen> {
     }
   }
 
+  Future<void> _editEvent(SpendingRow r) async {
+    final controller = TextEditingController(text: r.event ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Event'),
+        content: SingleChildScrollView(child: EventField(controller: controller, autofocus: true)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name == null || !mounted) return;
+    try {
+      await ref.read(apiProvider).updateSpending(r.id, {'event': name});
+      invalidateSpending(ref);
+    } catch (e) {
+      if (mounted) showSnack(context, 'Could not update: $e', error: true);
+    }
+  }
+
   void _details(SpendingRow r, MoneyFormatter money, bool canModify) {
     showModalBottomSheet<void>(
       context: context,
@@ -80,12 +103,22 @@ class _SpendingScreenState extends ConsumerState<SpendingScreen> {
                 const SizedBox(height: 12),
                 _kv(ctx, 'Date', prettyDate(r.txDate)),
                 _kv(ctx, 'Category', [r.categoryName ?? 'Other', if (r.categoryMaster != null) '(${r.categoryMaster})'].join(' ')),
+                if (r.event != null) _kv(ctx, 'Event', r.event!),
                 if (r.memberName != null) _kv(ctx, 'Logged by', r.memberName!),
                 if (isForeignEntry(r.currency) && r.originalAmount != null)
                   _kv(ctx, 'Entered as', formatOriginal(r.originalAmount!, r.currency!)),
                 _kv(ctx, 'Source', r.source),
                 if (r.hasReceipt) _kv(ctx, 'Receipt', 'Attached (view on web)'),
                 const SizedBox(height: 16),
+                if (canModify)
+                  TextButton.icon(
+                    icon: const Icon(Icons.sell_outlined),
+                    label: Text(r.event == null ? 'Add to event' : 'Change event'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _editEvent(r);
+                    },
+                  ),
                 if (canModify)
                   Row(
                     children: [

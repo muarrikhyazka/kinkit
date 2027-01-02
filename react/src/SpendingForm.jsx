@@ -7,13 +7,14 @@ import { useToast } from './Toast.jsx'
 import { IconClose } from './icons.jsx'
 import { AmountField, householdCurrency, hasAmount, toAmount, isForeign, IDR } from './CurrencyAmount.jsx'
 import CategorySelect from './CategorySelect.jsx'
+import EventInput, { useEventNames } from './EventInput.jsx'
 import { IconPaperclip, IconCamera, RECEIPT_ACCEPT, checkReceiptFile } from './Receipts.jsx'
 import { readAmountFromImage } from './receiptOcr.js'
 
 const CAT_MEMORY_KEY = 'kinkit_desc_category'   // { "lunch": "Food", ... }
 const RECENT_KEY = 'kinkit_recent_descriptions' // ["Lunch", "Grab", ...]
 const RECENT_MAX = 6
-const FIELDS = ['tx_date', 'description', 'category', 'amount']
+const FIELDS = ['tx_date', 'description', 'category', 'event', 'amount']
 
 function readJSON(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback }
@@ -24,7 +25,7 @@ function writeJSON(key, value) {
 const norm = d => d.trim().toLowerCase()
 
 let rowSeq = 0
-const emptyRow = (tx_date = todayISO(), currency = IDR) => ({ key: ++rowSeq, tx_date, description: '', category: '', amount: '', currency, autoCat: false, error: '', receipt: null, receiptUrl: '', ocr: '' })
+const emptyRow = (tx_date = todayISO(), currency = IDR) => ({ key: ++rowSeq, tx_date, description: '', category: '', amount: '', currency, autoCat: false, error: '', receipt: null, receiptUrl: '', ocr: '', event: '' })
 
 /**
  * Multi-row "add spending" form shared by the quick-add modal and the Spending page.
@@ -45,6 +46,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
   const { user } = useAuth()
   const { addSpendingResilient } = useOffline()
   const toast = useToast()
+  const { names: eventNames } = useEventNames()
   const defaultCurrency = householdCurrency(user)
   const [rows, setRows] = useState(() => [emptyRow(undefined, defaultCurrency)])
   const [recent, setRecent] = useState(() => readJSON(RECENT_KEY, []))
@@ -92,7 +94,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
 
   function addRow() {
     const idx = rows.length
-    setRows(rs => [...rs, emptyRow(rs[rs.length - 1]?.tx_date, defaultCurrency)])
+    setRows(rs => [...rs, { ...emptyRow(rs[rs.length - 1]?.tx_date, defaultCurrency), event: rs[rs.length - 1]?.event || '' }])
     focusField(idx, 'description')
   }
 
@@ -178,7 +180,7 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
     const remaining = []
     for (const r of filled) {
       try {
-        const res = await addSpendingResilient({ tx_date: r.tx_date, description: r.description.trim(), category: r.category, amount: toAmount(r.amount, r.currency), currency: r.currency })
+        const res = await addSpendingResilient({ tx_date: r.tx_date, description: r.description.trim(), category: r.category, amount: toAmount(r.amount, r.currency), currency: r.currency, event: r.event.trim() })
         if (res?.queued) queued++; else saved++
         remember(r.description.trim(), r.category)
         if (r.receipt) {
@@ -232,6 +234,8 @@ export default function SpendingForm({ onSaved, autoFocus = false }) {
               <CategorySelect data-row={i} data-field="category" value={r.category} categories={categories}
                 onChange={v => updateRow(i, { category: v, autoCat: false })} suggested={r.autoCat && !!r.category}
                 aria-invalid={!!r.error && !r.category} />
+              <EventInput names={eventNames} data-row={i} data-field="event" value={r.event}
+                onChange={e => updateRow(i, { event: e.target.value })} />
               <AmountField aria-label="Amount" placeholder="Amount (e.g. 25k)" inputMode="text" data-row={i} data-field="amount"
                 currency={r.currency} amount={r.amount}
                 onChange={patch => updateRow(i, patch)} aria-invalid={!!r.error && r.amount === ''} />

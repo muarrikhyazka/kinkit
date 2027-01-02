@@ -109,13 +109,22 @@ export const api = {
   setBudgetIncome: (payload) => req('/budgeting/income', { method: 'POST', body: JSON.stringify(payload) }),
   setBudgetExpense: (payload) => req('/budgeting/expense', { method: 'POST', body: JSON.stringify(payload) }),
   spending: (year, month, page = 1, perPage = 20, opts = {}) => {
-    const params = new URLSearchParams({ year, month, page, per_page: perPage })
+    const params = new URLSearchParams({ page, per_page: perPage })
+    if (year) params.set('year', year)
+    if (month) params.set('month', month)
+    if (opts.event) params.set('event', opts.event)
     if (opts.search) params.set('search', opts.search)
     if (opts.category) params.set('category', opts.category)
     if (opts.sort) params.set('sort', opts.sort)
     if (opts.order) params.set('order', opts.order)
     if (opts.valueMax && opts.valueMax !== 'all') params.set('value_max', opts.valueMax)
     return req(`/spending?${params.toString()}`)
+  },
+  reportEvents: (event = '', valueMax = 'all') => {
+    const params = new URLSearchParams()
+    if (event) params.set('event', event)
+    if (valueMax !== 'all') params.set('value_max', valueMax)
+    return req(`/report/events?${params.toString()}`)
   },
   addSpending: (payload) => req('/spending', { method: 'POST', body: JSON.stringify(payload) }),
   updateSpending: (id, payload) => req(`/spending/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),

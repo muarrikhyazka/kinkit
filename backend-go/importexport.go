@@ -112,14 +112,14 @@ func floatOrNil(p *float64) any {
 	return *p
 }
 
-var spendingExportHeader = []string{"id", "date", "description", "category", "main_category", "amount", "checked", "source", "has_receipt", "created_at", "currency", "original_amount", "fx_rate"}
+var spendingExportHeader = []string{"id", "date", "description", "category", "main_category", "amount", "checked", "source", "has_receipt", "created_at", "currency", "original_amount", "fx_rate", "event"}
 
 // spendingExportQuery builds the spending export query for an account,
 // optionally limited to an inclusive date range.
 func spendingExportQuery(aid int64, from, to string) (q string, args []any, err error) {
 	q = `SELECT sp.id, sp.tx_date::text, sp.description, COALESCE(c.name, sp.category_name, ''), COALESCE(c.main_category, ''),
 	            sp.amount, sp.checked, sp.source, sp.receipt_path IS NOT NULL, sp.created_at,
-	            sp.currency, sp.original_amount::float8, sp.fx_rate::float8
+	            sp.currency, sp.original_amount::float8, sp.fx_rate::float8, COALESCE(sp.event, '')
 	     FROM spending sp LEFT JOIN categories c ON c.id = sp.category_id WHERE sp.account_id=$1`
 	args = []any{aid}
 	if from != "" {
@@ -172,17 +172,17 @@ func (app *App) handleExportSpendingCSV(w http.ResponseWriter, r *http.Request) 
 	_ = cw.Write(spendingExportHeader)
 	for rows.Next() {
 		var id, amount int64
-		var date, desc, cat, mainCat, source string
+		var date, desc, cat, mainCat, source, event string
 		var checked, hasReceipt bool
 		var created time.Time
 		var cur *string
 		var orig, rate *float64
-		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created, &cur, &orig, &rate); err != nil {
+		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created, &cur, &orig, &rate, &event); err != nil {
 			return // headers already sent; truncated file is the best we can do
 		}
 		_ = cw.Write([]string{strconv.FormatInt(id, 10), date, csvSafe(desc), csvSafe(cat), csvSafe(mainCat),
 			strconv.FormatInt(amount, 10), strconv.FormatBool(checked), csvSafe(source), strconv.FormatBool(hasReceipt),
-			created.UTC().Format(time.RFC3339), optString(cur), optFloat(orig), optFloat(rate)})
+			created.UTC().Format(time.RFC3339), optString(cur), optFloat(orig), optFloat(rate), csvSafe(event)})
 	}
 	cw.Flush()
 }
@@ -210,16 +210,16 @@ func (app *App) handleExportSpendingXLSX(w http.ResponseWriter, r *http.Request)
 	var data [][]any
 	for rows.Next() {
 		var id, amount int64
-		var date, desc, cat, mainCat, source string
+		var date, desc, cat, mainCat, source, event string
 		var checked, hasReceipt bool
 		var created time.Time
 		var cur *string
 		var orig, rate *float64
-		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created, &cur, &orig, &rate); err != nil {
+		if err := rows.Scan(&id, &date, &desc, &cat, &mainCat, &amount, &checked, &source, &hasReceipt, &created, &cur, &orig, &rate, &event); err != nil {
 			dbError(w, err)
 			return
 		}
-		data = append(data, []any{id, date, desc, cat, mainCat, amount, checked, source, hasReceipt, created.UTC().Format(time.RFC3339), derefStr(cur), floatOrNil(orig), floatOrNil(rate)})
+		data = append(data, []any{id, date, desc, cat, mainCat, amount, checked, source, hasReceipt, created.UTC().Format(time.RFC3339), derefStr(cur), floatOrNil(orig), floatOrNil(rate), event})
 	}
 	if err := rows.Err(); err != nil {
 		dbError(w, err)
@@ -759,6 +759,22 @@ func (app *App) handleImportSpending(w http.ResponseWriter, r *http.Request) {
 	}
 
 	batch := time.Now().UTC().Format("20060102-150405") + "-" + randomHex(4)
+	// resolved before the transaction; `seen` keeps one spelling within the file
+	events := map[string]*string{}
+	for _, pr := range res.Rows {
+		key := strings.ToLower(pr.Event)
+		if _, seen := events[key]; seen || pr.Status != "ok" {
+			continue
+		}
+		ev, err := app.resolveEvent(ctx, aid, pr.Event)
+		if errors.Is(err, errEventTooLong) {
+			ev = nil
+		} else if err != nil {
+			dbError(w, err)
+			return
+		}
+		events[key] = ev
+	}
 	tx, err := app.DB.Begin(ctx)
 	if err != nil {
 		dbError(w, err)
@@ -781,9 +797,9 @@ func (app *App) handleImportSpending(w http.ResponseWriter, r *http.Request) {
 			cur, orig, rate = &currency, &pr.typed, &v
 		}
 		tag, err := tx.Exec(ctx,
-			`INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, import_batch, currency, original_amount, fx_rate)
-			 VALUES ($1,$2,$3,$4,$5,$6,'import',$7,$8,$9,$10,$11) ON CONFLICT (account_id, client_id) DO NOTHING`,
-			aid, pr.TxDate, pr.Description, catID, pr.Category, pr.Amount, pr.ClientID, batch, cur, orig, rate)
+			`INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, import_batch, currency, original_amount, fx_rate, event)
+			 VALUES ($1,$2,$3,$4,$5,$6,'import',$7,$8,$9,$10,$11,$12) ON CONFLICT (account_id, client_id) DO NOTHING`,
+			aid, pr.TxDate, pr.Description, catID, pr.Category, pr.Amount, pr.ClientID, batch, cur, orig, rate, events[strings.ToLower(pr.Event)])
 		if err != nil {
 			dbError(w, err)
 			return

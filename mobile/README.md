@@ -129,7 +129,7 @@ State management: **Riverpod** (`flutter_riverpod`). Feature data uses
 Navigation mirrors the web nav (`react/src/routes.jsx`): bottom bar
 **Today / Reminders / Chores / Money / More**. Reminders has Next 7 days, All and
 Calendar segments; More has a *Family* group (Leaderboard, Chores, Lists, Meals, Widgets, Calendar), each
-its own screen with its own app bar title; Money has Dashboard, Spending, Income, Budget and Goals tabs;
+its own screen with its own app bar title; Money has Dashboard, Spending, Events, Income, Budget and Goals tabs;
 More holds profile, settings and logout. Menus are hidden by role the same way the web
 does it (kids don't see income/budget/goals; viewers can't add; only
 family admins/parents edit budgets, goals and income). The backend still enforces
@@ -180,8 +180,9 @@ per entry. Edit forms prefill the converted value and don't re-send an unchanged
 | Features on/off (owner/parent; hides tabs, More rows, town buildings and add-spending) | Settings > Features (web: `/settings/features`) | `PUT /api/family/modules` `{disabled: [...]}`, `GET /api/me` (`disabled_modules`, re-read on Today pull-to-refresh) |
 | Today | Today | `GET /api/today` (greeting + sections; item actions call the reminder/chore endpoints below), `GET /api/spending?year&month&per_page`, `GET /api/report/{y}/{m}`, `GET /api/gamification` |
 | Dashboard (month summary) | Money > Dashboard | `GET /api/report/{y}/{m}`, `GET /api/report/month-compare/{y}/{m}`, `GET /api/spending?year&month&page&per_page` |
-| Spending list / delete / check | Money > Spending | `GET /api/spending`, `DELETE /api/spending/{id}`, `PATCH /api/spending/{id}` `{checked}` |
-| Quick add spending | FAB sheet | `POST /api/spending` `{tx_date, description, category, amount, source: "mobile", client_id}` plus optional `currency` (ISO code; absent = IDR, otherwise `amount` is in that currency with up to 2 decimals) |
+| Spending list / delete / check / set event | Money > Spending | `GET /api/spending`, `DELETE /api/spending/{id}`, `PATCH /api/spending/{id}` `{checked}` or `{event}` |
+| Event totals and breakdown | Money > Events (web: Dashboard > Events) | `GET /api/report/events?event`, `GET /api/spending?event&per_page` |
+| Quick add spending | FAB sheet | `POST /api/spending` `{tx_date, description, category, amount, source: "mobile", client_id}` plus optional `event` and `currency` (ISO code; absent = IDR, otherwise `amount` is in that currency with up to 2 decimals) |
 | Income list / add / delete | Money > Income, FAB sheet | `GET /api/income?year&month`, `POST /api/income` `{tx_date, amount, source_id, description, client_id}` plus the same optional `currency` as spending, `DELETE /api/income/{id}` |
 | Budget (read + edit) | Money > Budget | `GET /api/budgeting/{year}`, `GET /api/budgeting/{year}/actuals`, `POST /api/budgeting/income` `{year, month, source_id, amount, currency?}`, `POST /api/budgeting/expense` `{year, month, category_id, amount, currency?}` |
 | Goals + contribute | Money > Goals | `GET /api/goals`, `POST /api/goals`, `POST /api/goals/{id}/contribute` `{amount, currency?}` (negative = withdraw; `POST /api/goals` takes `currency?` too), `DELETE /api/goals/{id}` |

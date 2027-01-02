@@ -52,6 +52,10 @@ TRAILING_RE = re.compile(r"^(.+?)\s+(?:rp\.?\s*)?(\d[\d.,]*)\s*" + _UNIT + r"?$"
 LEADING_RE = re.compile(r"^(?:(rp)\.?\s*)?(\d[\d.,]*)\s*" + _UNIT + r"?\s+(.+)$", re.IGNORECASE)
 # A bare leading number below this (no unit, no "rp") is chat, not spending: "2 porsi lagi".
 MIN_BARE_LEADING = 100
+# "dinner 50k #Bali trip": the rest of the line is the event; it must start with a letter ("table #5" is not one).
+EVENT_TAIL_RE = re.compile(r"(?:^|\s)#(?=[^\W\d_])(.+)$")
+EVENT_WORD_RE = re.compile(r"(?:^|(?<=\s))#(?=[^\W\d_])(\S+)")
+MAX_EVENT = 60  # same limit as the backend
 
 HELP_TEXT = (
     "Kinkit bot\n"
@@ -59,6 +63,7 @@ HELP_TEXT = (
     "Spending (just type it, one per line):\n"
     "   lunch 50k  /  50k lunch  /  fuel 20000\n"
     "   Unknown words get category buttons; the bot remembers your pick.\n"
+    "   Add #name at the end to group it: dinner 50k #Bali trip\n"
     "/recent [n]: last expenses (/last)\n"
     "/fix <words> <category>: change a category\n"
     "/fixdate <words> YYYY-MM-DD: change a date\n"
@@ -93,6 +98,7 @@ SPENDING_HELP = (
     "   lunch 50k\n"
     "   fuel 20000\n"
     "   50k lunch\n"
+    "   dinner 50k #Bali trip  (#name at the end groups it under an event)\n"
     "Unit: k = thousand (50k is 50000). Without a unit the number is taken as is.\n"
     "Known words are categorised automatically; otherwise pick a category from the buttons "
     "and the bot learns the words for next time.\n"
@@ -285,6 +291,19 @@ def match_category(description, keywords):
     return None
 
 
+def split_event(line, keywords, currency="IDR"):
+    """'dinner 50k #Bali trip' -> (parsed 'dinner 50k', 'Bali trip').
+    A one-word tag may also sit mid-line: 'dinner #bali 50k'."""
+    for pattern in (EVENT_TAIL_RE, EVENT_WORD_RE):
+        m = pattern.search(line)
+        if not m:
+            break
+        parsed = parse_spending(line[:m.start()] + " " + line[m.end():], keywords, currency)
+        if parsed:
+            return parsed, " ".join(m.group(1).split())[:MAX_EVENT].strip()
+    return parse_spending(line, keywords, currency), ""
+
+
 def parse_spending(text, keywords, currency="IDR"):
     """One line -> (amount, description, category or None), or None.
     'makan siang 50rb' / 'bensin rp20.000' / '50k lunch' / '25000 parking'.
@@ -315,12 +334,13 @@ def parse_spending(text, keywords, currency="IDR"):
 
 
 def parse_spending_lines(text, keywords, currency="IDR"):
-    """Every spending line of a (possibly multi-line) message."""
+    """(amount, description, category or None, event) for every spending line
+    of a (possibly multi-line) message."""
     out = []
     for line in (text or "").splitlines():
-        p = parse_spending(line, keywords, currency)
+        p, event = split_event(line, keywords, currency)
         if p:
-            out.append(p)
+            out.append((*p, event))
     return out
 
 
@@ -375,11 +395,11 @@ def _gc_pending():
         PENDING.pop(k, None)
 
 
-def new_pending(bot_token, user, desc, amount, date, source, currency="IDR"):
+def new_pending(bot_token, user, desc, amount, date, source, currency="IDR", event=""):
     _gc_pending()
     token = secrets.token_hex(4)
     PENDING[token] = {"bot_token": bot_token, "user": user, "desc": desc, "amount": amount,
-                      "date": date, "source": source, "currency": currency, "at": time.time()}
+                      "date": date, "source": source, "currency": currency, "event": event, "at": time.time()}
     return token
 
 
@@ -399,6 +419,10 @@ def category_buttons(token, categories, source):
     return rows
 
 
+def event_suffix(row):
+    return f" #{row['event']}" if row.get("event") else ""
+
+
 async def log_spending(bot_token, user, text, source):
     """Returns a list of replies [(text, buttons)], or None when the message
     has no spending line. Known categories are saved right away; unknown ones
@@ -412,15 +436,15 @@ async def log_spending(bot_token, user, text, source):
     on = f" on {date}" if DATE_OVERRIDE.get(bot_token) else ""
     categories = cfg.get("category_list") or [{"id": i, "name": n} for i, n in enumerate(cfg.get("categories") or [])]
     replies, logged = [], []
-    for amount, desc, category in parsed:
+    for amount, desc, category, event in parsed:
         if category is None and cfg.get("category_list"):
-            token = new_pending(bot_token, user, desc, amount, date, source, currency)
+            token = new_pending(bot_token, user, desc, amount, date, source, currency, event)
             replies.append((f"\"{desc}\" {format_local(amount, currency)}. Which category?", category_buttons(token, categories, source)))
             continue
         res = await abot_api(bot_token, "POST", "/api/bot/spending", {
-            "tx_date": date, "description": desc, "category": category, "amount": amount, "source": source,
+            "tx_date": date, "description": desc, "category": category, "amount": amount, "source": source, "event": event,
         }, user=user)
-        logged.append(f"{desc}, {format_local(amount, currency)} ({res.get('category') or category or 'Other'})")
+        logged.append(f"{desc}, {format_local(amount, currency)} ({res.get('category') or category or 'Other'}){event_suffix(res)}")
     if logged:
         head = f"Logged{on}: " if len(logged) == 1 else f"Logged {len(logged)} expenses{on}:\n- "
         replies.insert(0, (head + "\n- ".join(logged), []))
@@ -434,7 +458,7 @@ async def recent_spending(bot_token, user, n=5, cfg=None):
         return "No entries yet."
     lines = [f"Last {len(rows)} expenses"]
     for i, r in enumerate(rows, 1):
-        lines.append(f"{i}. {r['tx_date']}: {r['description']}, {format_idr(r['amount'], cfg)} ({r.get('category_name') or 'Other'})")
+        lines.append(f"{i}. {r['tx_date']}: {r['description']}, {format_idr(r['amount'], cfg)} ({r.get('category_name') or 'Other'}){event_suffix(r)}")
     return "\n".join(lines)
 
 
@@ -771,7 +795,7 @@ async def _pick_category(bot_token, user, token, cat_id):
         return False, "This prompt expired. Send the expense again."
     res = await abot_api(bot_token, "POST", "/api/bot/spending", {
         "tx_date": p["date"], "description": p["desc"], "category_id": int(cat_id),
-        "amount": p["amount"], "source": p["source"],
+        "amount": p["amount"], "source": p["source"], "event": p["event"],
     }, user=p.get("user") or user)
     PENDING.pop(token, None)
     category = res.get("category") or "Other"
@@ -782,7 +806,7 @@ async def _pick_category(bot_token, user, token, cat_id):
         learned = lr.get("learned") or []
     except (BackendError, URLError, OSError):
         pass  # the expense is saved; learning is a bonus
-    msg = f"Logged: {p['desc']}, {format_local(p['amount'], p['currency'])} ({category}) on {p['date']}"
+    msg = f"Logged: {p['desc']}, {format_local(p['amount'], p['currency'])} ({category}){event_suffix(res)} on {p['date']}"
     if learned:
         msg += f"\nRemembered: {', '.join(learned)} -> {category}"
     return True, msg

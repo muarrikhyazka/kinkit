@@ -7,6 +7,7 @@ import '../theme.dart';
 import '../widgets/k_app_bar.dart';
 import 'budget_screen.dart';
 import 'dashboard_screen.dart';
+import 'events_screen.dart';
 import 'goals_screen.dart';
 import 'income_screen.dart';
 import 'spending_screen.dart';
@@ -27,6 +28,7 @@ class MoneyScreen extends ConsumerWidget {
     final tabs = <(String, Widget)>[
       if (money) ('Dashboard', const DashboardScreen(embedded: true)),
       if (money) ('Spending', const SpendingScreen()),
+      if (money) ('Events', const EventsScreen()),
       if (money && readMoney) ('Income', const IncomeScreen()),
       if (money && readMoney) ('Budget', const BudgetScreen(embedded: true)),
       if (readMoney && (me?.has('savings') ?? true)) ('Goals', const GoalsScreen(embedded: true)),

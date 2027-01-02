@@ -36,6 +36,9 @@ export function Content() {
         <li>If a word in the description is a known keyword the expense is saved right away. Otherwise the bot shows category choices (and a <strong>Not an expense</strong> option); after you pick one it remembers the words, so next time it is automatic. Edit keywords in <strong>Settings › Chat keywords</strong>.</li>
       </ul>
 
+      <H3>Add it to an event</H3>
+      <p>End the line with <code>#</code> and the event name: <code>dinner 50k #Bali trip</code>. Everything after the <code>#</code> is the name, and it shows in the <a href="/docs/dashboard">Dashboard Events tab</a>.</p>
+
       <H3>Fix a mistake</H3>
       <ul>
         <li>Wrong category? <code>/fix lunch Food</code> (or <code>/fix 2 Food</code> for the second most recent) shows the matching expenses as choices.</li>

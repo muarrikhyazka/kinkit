@@ -9,6 +9,7 @@ import '../util/dates.dart';
 import '../util/money.dart';
 import 'amount_field.dart';
 import 'async_view.dart';
+import 'event_field.dart';
 
 enum QuickAddKind { spending, income }
 
@@ -38,6 +39,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   final _form = GlobalKey<FormState>();
   final _amount = TextEditingController();
   final _note = TextEditingController();
+  final _event = TextEditingController();
   late QuickAddKind _kind = widget.initial;
   String? _category;
   int? _sourceId;
@@ -64,6 +66,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
   void dispose() {
     _amount.dispose();
     _note.dispose();
+    _event.dispose();
     super.dispose();
   }
 
@@ -91,6 +94,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
           amount: amount,
           clientId: _clientId,
           currency: _currency,
+          event: _event.text.trim(),
         );
         invalidateSpending(ref);
       } else {
@@ -176,6 +180,10 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
                 decoration: InputDecoration(labelText: _kind == QuickAddKind.spending ? 'Note / description' : 'Description'),
               ),
               const SizedBox(height: 12),
+              if (_kind == QuickAddKind.spending) ...[
+                EventField(controller: _event),
+                const SizedBox(height: 12),
+              ],
               OutlinedButton.icon(
                 onPressed: _pickDate,
                 icon: const Icon(Icons.event),

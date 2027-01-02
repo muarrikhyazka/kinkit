@@ -7,6 +7,7 @@ import { useToast, useHiddenIds } from '../Toast.jsx'
 import { categoryColor } from '../categoryColor'
 import { IconClose, IconEdit, IconChevronLeft, IconChevronRight } from '../icons.jsx'
 import CategorySelect from '../CategorySelect.jsx'
+import EventInput, { useEventNames } from '../EventInput.jsx'
 import SpendingForm from '../SpendingForm.jsx'
 import PageHeader from '../PageHeader.jsx'
 import SortableTh from '../SortableTh.jsx'
@@ -20,6 +21,7 @@ export default function Spending() {
   const { year, month, valueMax } = useYearMonth()
   const { categories } = useSetup()
   const toast = useToast()
+  const { names: eventNames, reload: reloadEvents } = useEventNames()
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(20)
   const [search, setSearch] = useState('')
@@ -72,7 +74,7 @@ export default function Spending() {
 
   function startEdit(row) {
     setEditingId(row.id)
-    setEditRow({ tx_date: row.tx_date, description: row.description, category: row.category_name || '', ...editFields(row) })
+    setEditRow({ tx_date: row.tx_date, description: row.description, category: row.category_name || '', event: row.event || '', ...editFields(row) })
   }
   function cancelEdit() {
     setEditingId(null)
@@ -85,6 +87,7 @@ export default function Spending() {
       cancelEdit()
       toast.success('Transaction updated')
       reload()
+      reloadEvents()
     } catch (err) { toast.error(err.message) }
   }
   function editKeyDown(e, id) {
@@ -114,13 +117,14 @@ export default function Spending() {
       </div>
 
       <div className="card table-scroll">
-        {list.loading && !list.data ? <SkeletonTable rows={6} cols={5} /> : (
+        {list.loading && !list.data ? <SkeletonTable rows={6} cols={6} /> : (
           <table className="responsive-table">
             <thead>
               <tr>
                 <SortableTh col="tx_date" sort={sort} order={order} onSort={toggleSort}>Date</SortableTh>
                 <SortableTh col="description" sort={sort} order={order} onSort={toggleSort}>Description</SortableTh>
                 <SortableTh col="category_name" sort={sort} order={order} onSort={toggleSort}>Category</SortableTh>
+                <SortableTh col="event" sort={sort} order={order} onSort={toggleSort}>Event</SortableTh>
                 <SortableTh col="amount" sort={sort} order={order} onSort={toggleSort} className="num">Amount</SortableTh>
                 <th>Checked</th>
                 <th><span className="sr-only">Actions</span></th>
@@ -134,6 +138,7 @@ export default function Spending() {
                   <td data-label="Category">
                     <CategorySelect value={editRow.category} onChange={v => setEditRow(row => ({ ...row, category: v }))} categories={categories} />
                   </td>
+                  <td data-label="Event"><EventInput names={eventNames} value={editRow.event} onChange={e => setEditRow(v => ({ ...v, event: e.target.value }))} /></td>
                   <td data-label="Amount">
                     <AmountField aria-label="Amount" currency={editRow.currency} amount={editRow.amount}
                       onChange={patch => setEditRow(row => ({ ...row, ...patch }))} />
@@ -152,6 +157,7 @@ export default function Spending() {
                     {showMember && r.member_name && <div className="muted logged-by">by {r.member_name}</div>}
                   </td>
                   <td data-label="Category"><span className="tag" style={{ background: categoryColor(r.category_name) + '22', color: categoryColor(r.category_name) }}>{r.category_name || 'Other'}</span></td>
+                  <td data-label="Event">{r.event || <span className="muted">-</span>}</td>
                   <td data-label="Amount" className="num">
                     {formatRupiah(r.amount)}
                     {originalLabel(r) && <span className="muted amount-original">{originalLabel(r)}</span>}
@@ -164,7 +170,7 @@ export default function Spending() {
                   </td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={6} className="muted table-empty">{search || categoryFilter ? 'No transactions match this search.' : 'No transactions this month yet. Add one with the form above.'}</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={7} className="muted table-empty">{search || categoryFilter ? 'No transactions match this search.' : 'No transactions this month yet. Add one with the form above.'}</td></tr>}
             </tbody>
           </table>
         )}

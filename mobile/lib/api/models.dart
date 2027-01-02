@@ -205,6 +205,7 @@ class SpendingRow {
   final String? currency;
   final num? originalAmount;
   final num? fxRate;
+  final String? event;
 
   const SpendingRow({
     required this.id,
@@ -222,6 +223,7 @@ class SpendingRow {
     this.currency,
     this.originalAmount,
     this.fxRate,
+    this.event,
   });
 
   factory SpendingRow.fromJson(Json j) => SpendingRow(
@@ -240,6 +242,40 @@ class SpendingRow {
         currency: asStringOrNull(j['currency']),
         originalAmount: asNumOrNull(j['original_amount']),
         fxRate: asNumOrNull(j['fx_rate']),
+        event: asStringOrNull(j['event']),
+      );
+}
+
+class EventTotal {
+  final String name;
+  final int total;
+  final int count;
+  final String from;
+  final String to;
+
+  const EventTotal({required this.name, required this.total, this.count = 0, this.from = '', this.to = ''});
+
+  factory EventTotal.fromJson(Json j) => EventTotal(
+        name: asString(j['name']),
+        total: asInt(j['total']),
+        count: asInt(j['count']),
+        from: asString(j['from']),
+        to: asString(j['to']),
+      );
+}
+
+/// GET /api/report/events
+class EventReport {
+  final List<EventTotal> events;
+  final List<({String name, int total})> byCategory;
+  final List<({String date, int total})> byDate;
+
+  const EventReport({this.events = const [], this.byCategory = const [], this.byDate = const []});
+
+  factory EventReport.fromJson(Json j) => EventReport(
+        events: asList(j['events'], EventTotal.fromJson),
+        byCategory: asList(j['by_category'], (c) => (name: asString(c['category_name']), total: asInt(c['total']))),
+        byDate: asList(j['by_date'], (d) => (date: asString(d['date']), total: asInt(d['total']))),
       );
 }
 

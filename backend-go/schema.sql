@@ -229,6 +229,10 @@ WHERE NOT EXISTS (SELECT 1 FROM members m WHERE m.account_id = u.id AND m.role =
 ALTER TABLE spending ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES members(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS spending_member_date_idx ON spending(member_id, tx_date);
 
+-- free-text label grouping spending across categories and months (a trip, a wedding)
+ALTER TABLE spending ADD COLUMN IF NOT EXISTS event TEXT;
+CREATE INDEX IF NOT EXISTS spending_event_idx ON spending(account_id, event) WHERE event IS NOT NULL;
+
 -- password resets now target a member (NULL on legacy rows = account owner)
 ALTER TABLE password_resets ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES members(id) ON DELETE CASCADE;
 

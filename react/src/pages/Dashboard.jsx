@@ -12,11 +12,12 @@ import StatCard from '../StatCard.jsx'
 import Collapsible from '../Collapsible.jsx'
 import { SkeletonStats, SkeletonCard } from '../Skeleton.jsx'
 import CustomDashboard from './CustomDashboard.jsx'
+import EventsTab from './EventsTab.jsx'
 import { ChevronLink } from '../ChevronLink.jsx'
 
-const TABS = ['Across years', 'Year', 'Month', 'Week', 'Custom']
+const TABS = ['Across years', 'Year', 'Month', 'Week', 'Events', 'Custom']
 // Which period control each tab needs in the page header.
-const TAB_PERIOD = { 'Across years': null, Year: 'year', Month: 'month', Week: 'month', Custom: 'month' }
+const TAB_PERIOD = { 'Across years': null, Year: 'year', Month: 'month', Week: 'month', Events: null, Custom: 'month' }
 const TAB_KEY = 'kinkit_dashboard_tab'
 const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
@@ -46,7 +47,7 @@ export default function Dashboard() {
   }
 
   const period = TAB_PERIOD[tab]
-  const subtitle = period === 'month' ? `${MONTH_NAMES[month - 1]} ${year}` : period === 'year' ? `Year ${year}` : 'All years'
+  const subtitle = period === 'month' ? `${MONTH_NAMES[month - 1]} ${year}` : period === 'year' ? `Year ${year}` : tab === 'Events' ? 'All time' : 'All years'
 
   return (
     <div>
@@ -80,6 +81,7 @@ export default function Dashboard() {
         {tab === 'Year' && <YearTab />}
         {tab === 'Month' && <MonthTab />}
         {tab === 'Week' && <WeekTab />}
+        {tab === 'Events' && <EventsTab />}
         {tab === 'Custom' && <CustomDashboard />}
       </div>
     </div>

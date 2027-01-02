@@ -12,6 +12,14 @@ CATS = [{"id": 1, "name": "Food"}, {"id": 2, "name": "Jajan"}, {"id": 3, "name":
 
 
 class ParseSpending(unittest.TestCase):
+    def test_event_tag(self):
+        parse = lambda s: kc.parse_spending_lines(s, KW)
+        self.assertEqual(parse("dinner 50k #Bali trip"), [(50000, "dinner", None, "Bali trip")])
+        self.assertEqual(parse("50k lunch #bali"), [(50000, "lunch", None, "bali")])
+        self.assertEqual(parse("dinner #bali 50k"), [(50000, "dinner", None, "bali")])
+        self.assertEqual(parse("dinner table #5 50k")[0][3], "")
+        self.assertEqual(parse("see you #later"), [])
+
     def test_forms(self):
         self.assertEqual(kc.parse_spending("makan siang 50rb", KW), (50000, "makan siang", "Food"))
         self.assertEqual(kc.parse_spending("bensin rp20.000", KW), (20000, "bensin", "Transportation"))

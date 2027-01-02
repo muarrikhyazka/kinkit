@@ -56,6 +56,7 @@ func RegisterFinanceRoutes(r chi.Router, app *App) {
 	r.Get("/report/year/{year}", app.handleReportYear)
 	r.Get("/report/month-compare/{year}/{month}", app.handleReportMonthCompare)
 	r.Get("/report/{year}/{month}", app.handleReport)
+	r.Get("/report/events", app.handleReportEvents)
 
 	r.Get("/patterns/year/{year}", app.handlePatternsYear)
 

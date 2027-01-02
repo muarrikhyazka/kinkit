@@ -31,6 +31,7 @@ type spendingRow struct {
 	Currency       *string  `json:"currency"`        // NULL = IDR; else the typed currency code
 	OriginalAmount *float64 `json:"original_amount"` // typed amount in Currency
 	FxRate         *float64 `json:"fx_rate"`         // units of Currency per 1 IDR used
+	Event          *string  `json:"event"`           // free-text grouping label
 }
 
 func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
@@ -80,9 +81,13 @@ func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
 		args = append(args, category)
 		base += fmt.Sprintf(" AND COALESCE(c.name, sp.category_name) = $%d", len(args))
 	}
+	if event := strings.TrimSpace(r.URL.Query().Get("event")); event != "" {
+		args = append(args, event)
+		base += fmt.Sprintf(" AND sp.event = $%d", len(args))
+	}
 	base, args = appendCeiling(base, args, r, "sp.amount")
 
-	sortCols := map[string]string{"tx_date": "sp.tx_date", "description": "sp.description", "category_name": "COALESCE(c.name, sp.category_name)", "amount": "sp.amount"}
+	sortCols := map[string]string{"tx_date": "sp.tx_date", "description": "sp.description", "category_name": "COALESCE(c.name, sp.category_name)", "amount": "sp.amount", "event": "sp.event"}
 	sortCol, ok2 := sortCols[sortParam]
 	if !ok2 {
 		sortCol = "sp.tx_date"
@@ -101,7 +106,7 @@ func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
 
 	q := "SELECT sp.id, sp.account_id, sp.tx_date::text, sp.description, sp.category_id, sp.category_name, " +
 		"sp.amount, sp.checked, sp.source, sp.client_id, sp.created_at::text, c.name, sp.receipt_path IS NOT NULL, sp.member_id, m.display_name, " +
-		"sp.currency, sp.original_amount::float8, sp.fx_rate::float8 " + base +
+		"sp.currency, sp.original_amount::float8, sp.fx_rate::float8, sp.event " + base +
 		fmt.Sprintf(" ORDER BY %s %s, sp.id DESC LIMIT $%d OFFSET $%d", sortCol, orderDir, len(args)+1, len(args)+2)
 	listArgs := append(append([]any{}, args...), perPage, (page-1)*perPage)
 	rows, err := app.DB.Query(ctx, q, listArgs...)
@@ -114,7 +119,7 @@ func (app *App) handleListSpending(w http.ResponseWriter, r *http.Request) {
 		var s spendingRow
 		if err := rows.Scan(&s.ID, &s.AccountID, &s.TxDate, &s.Description, &s.CategoryID, &s.CategoryName,
 			&s.Amount, &s.Checked, &s.Source, &s.ClientID, &s.CreatedAt, &s.CategoryMaster, &s.HasReceipt, &s.MemberID, &s.MemberName,
-			&s.Currency, &s.OriginalAmount, &s.FxRate); err != nil {
+			&s.Currency, &s.OriginalAmount, &s.FxRate, &s.Event); err != nil {
 			rows.Close()
 			dbError(w, err)
 			return
@@ -137,6 +142,7 @@ func (app *App) handleAddSpending(w http.ResponseWriter, r *http.Request) {
 		Amount      float64 `json:"amount"`
 		Currency    string  `json:"currency"`
 		Source      string  `json:"source"`
+		Event       string  `json:"event"`
 		ClientID    *string `json:"client_id"`
 	}
 	_ = decodeJSON(r, &d)
@@ -156,6 +162,11 @@ func (app *App) handleAddSpending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := context.Background()
+	event, err := app.resolveEvent(ctx, aid, d.Event)
+	if err != nil {
+		writeEventError(w, err)
+		return
+	}
 
 	var catID *int64
 	if d.Category != "" {
@@ -179,9 +190,9 @@ func (app *App) handleAddSpending(w http.ResponseWriter, r *http.Request) {
 	}
 	var newID int64
 	err = app.DB.QueryRow(ctx,
-		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, member_id, currency, original_amount, fx_rate) "+
-			"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
-		aid, d.TxDate, d.Description, catID, categoryName, idr, d.Source, d.ClientID, currentMemberIDPtr(r), curCode, origAmount, fxRate).Scan(&newID) // family: member_id = who logged it
+		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, client_id, member_id, currency, original_amount, fx_rate, event) "+
+			"VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
+		aid, d.TxDate, d.Description, catID, categoryName, idr, d.Source, d.ClientID, currentMemberIDPtr(r), curCode, origAmount, fxRate, event).Scan(&newID) // family: member_id = who logged it
 	if err != nil {
 		dbError(w, err)
 		return
@@ -239,6 +250,16 @@ func (app *App) handleUpdateSpending(w http.ResponseWriter, r *http.Request) {
 		}
 		args = append(args, v)
 		fields = append(fields, fmt.Sprintf("%s=$%d", k, len(args)))
+	}
+	if v, present := d["event"]; present {
+		s, _ := v.(string)
+		event, err := app.resolveEvent(ctx, aid, s)
+		if err != nil {
+			writeEventError(w, err)
+			return
+		}
+		args = append(args, event)
+		fields = append(fields, fmt.Sprintf("event=$%d", len(args)))
 	}
 	// amount / currency: when either is sent, the whole money triple is
 	// recomputed. An amount without a currency makes the entry IDR again.

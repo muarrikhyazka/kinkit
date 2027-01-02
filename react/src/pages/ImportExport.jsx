@@ -18,6 +18,7 @@ const MAP_FIELDS = [
   ['credit', 'Credit / money in'],
   ['drcr', 'DB/CR marker'],
   ['category', 'Category'],
+  ['event', 'Event'],
 ]
 const PREVIEW_LIMIT = 300
 const STATUS_LABEL = { ok: 'Import', skip: 'Skip', error: 'Error', duplicate: 'Already imported' }

@@ -100,10 +100,11 @@ type importMapping struct {
 	Credit      int `json:"credit"`
 	DrCr        int `json:"drcr"`
 	Category    int `json:"category"`
+	Event       int `json:"event"`
 }
 
 func emptyMapping() importMapping {
-	return importMapping{-1, -1, -1, -1, -1, -1, -1}
+	return importMapping{-1, -1, -1, -1, -1, -1, -1, -1}
 }
 
 // importOptions are the user's choices on the wizard's mapping step.
@@ -125,6 +126,7 @@ type parsedRow struct {
 	Amount         int64  `json:"amount"`
 	SourceCategory string `json:"source_category"`
 	Category       string `json:"category"`
+	Event          string `json:"event,omitempty"`
 	Status         string `json:"status"` // ok | skip | error | duplicate
 	Reason         string `json:"reason,omitempty"`
 	ClientID       string `json:"client_id,omitempty"`
@@ -275,6 +277,7 @@ func resolveMapping(headers []string, p importPreset, user map[string]int) impor
 	set(&m.Amount, "amount", p.Amount)
 	set(&m.DrCr, "drcr", p.DrCr)
 	set(&m.Category, "category", p.Category)
+	set(&m.Event, "event", []string{"event"})
 	// BCA: the DB/CR marker is often an unnamed column right after "Jumlah".
 	if p.ID == "bca" && m.DrCr < 0 && m.Amount >= 0 && m.Amount+1 < len(headers) && strings.TrimSpace(headers[m.Amount+1]) == "" {
 		m.DrCr = m.Amount + 1
@@ -549,6 +552,7 @@ func parseImport(data []byte, opt importOptions) (*parseResult, error) {
 		pr := parsedRow{Row: rowNum, Line: lines[hi+1+li], Status: "ok"}
 		pr.Description = strings.Join(strings.Fields(cell(rec, m.Description)), " ")
 		pr.SourceCategory = cell(rec, m.Category)
+		pr.Event = strings.Join(strings.Fields(cell(rec, m.Event)), " ")
 
 		rawDate := cell(rec, m.Date)
 		d, ok := parseDate(rawDate, order, year)

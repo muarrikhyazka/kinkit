@@ -555,14 +555,18 @@ tbody tr:hover { background: var(--surface-2); }
 .modal-header h2 { margin: 0; font-size: var(--fs-lg); }
 
 .quick-add-rows { display: flex; flex-direction: column; gap: .6rem; margin-bottom: 1rem; }
-.quick-add-row { display: grid; grid-template-columns: 140px 1fr 160px 200px 32px; gap: .5rem; align-items: center; }
+.quick-add-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) 150px minmax(0, 140px) 200px 32px; gap: .5rem; align-items: center; }
 .quick-add-row input, .quick-add-row select { width: 100%; }
 .quick-add-row .category-select { width: 100%; min-width: 0; }
 .quick-add-row .category-select select { flex: 1; min-width: 0; }
 .quick-add-actions { display: flex; justify-content: space-between; gap: .75rem; }
 
+/* the modal is too narrow for one line */
+.modal .quick-add-row { grid-template-columns: 1fr 1fr 32px; }
+.modal .quick-add-row button { grid-column: 3; grid-row: 1; }
+
 @media (max-width: 720px) {
-  .quick-add-row { grid-template-columns: 1fr; position: relative; padding: .75rem 2.6rem .75rem .75rem; border: 1px solid var(--border); border-radius: 10px; }
+  .modal .quick-add-row, .quick-add-row { grid-template-columns: 1fr; position: relative; padding: .75rem 2.6rem .75rem .75rem; border: 1px solid var(--border); border-radius: 10px; }
   .quick-add-row button { position: absolute; top: .5rem; right: .5rem; }
   .modal-backdrop { padding: 1.5rem .75rem; }
   .modal { padding: 1rem; }

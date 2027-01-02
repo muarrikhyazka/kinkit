@@ -33,6 +33,17 @@ final spendingProvider = FutureProvider.autoDispose.family<SpendingPage, YearMon
   return ref.watch(apiProvider).spending(year: ym.year, month: ym.month, perPage: 200);
 });
 
+/// Event totals, plus the breakdown of one event when a name is given.
+final eventReportProvider = FutureProvider.autoDispose.family<EventReport, String?>((ref, event) {
+  _member(ref);
+  return ref.watch(apiProvider).eventReport(event);
+});
+
+final eventSpendingProvider = FutureProvider.autoDispose.family<SpendingPage, String>((ref, event) {
+  _member(ref);
+  return ref.watch(apiProvider).spending(event: event, perPage: 500);
+});
+
 final incomeProvider = FutureProvider.autoDispose.family<IncomeList, YearMonth>((ref, ym) {
   _member(ref);
   return ref.watch(apiProvider).income(ym.year, ym.month);
@@ -115,6 +126,8 @@ void invalidateHome(WidgetRef ref) {
 /// (mirrors notifySpendingChanged() on the web).
 void invalidateSpending(WidgetRef ref) {
   ref.invalidate(spendingProvider);
+  ref.invalidate(eventReportProvider);
+  ref.invalidate(eventSpendingProvider);
   ref.invalidate(reportProvider);
   ref.invalidate(compareProvider);
   ref.invalidate(budgetActualsProvider);

@@ -211,6 +211,9 @@ class KinkitApi {
   Future<MonthCompare> monthCompare(int year, int month) async =>
       MonthCompare.fromJson(asJson(await _get('/report/month-compare/$year/$month')));
 
+  Future<EventReport> eventReport([String? event]) async => EventReport.fromJson(
+      asJson(await _get('/report/events', event == null ? null : {'event': event})));
+
   // spending
 
   Future<SpendingPage> spending({
@@ -220,12 +223,14 @@ class KinkitApi {
     int perPage = 50,
     String? search,
     String? category,
+    String? event,
   }) async {
     final q = <String, dynamic>{'page': page, 'per_page': perPage};
     if (year != null) q['year'] = year;
     if (month != null) q['month'] = month;
     if (search != null && search.isNotEmpty) q['search'] = search;
     if (category != null && category.isNotEmpty) q['category'] = category;
+    if (event != null && event.isNotEmpty) q['event'] = event;
     return SpendingPage.fromJson(asJson(await _get('/spending', q)));
   }
 
@@ -242,6 +247,7 @@ class KinkitApi {
     String? clientId,
     String? source,
     String? currency,
+    String? event,
   }) async {
     final d = await _post('/spending', {
       'tx_date': txDate,
@@ -251,6 +257,7 @@ class KinkitApi {
       'source': source ?? AppConfig.spendingSource,
       if (currency != null) 'currency': currency,
       if (clientId != null) 'client_id': clientId,
+      if (event != null && event.isNotEmpty) 'event': event,
     });
     return asInt(asJson(d)['id']);
   }

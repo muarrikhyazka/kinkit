@@ -163,6 +163,7 @@ func botAddSpending(w http.ResponseWriter, r *http.Request, app *App, aid int64)
 		Amount      float64 `json:"amount"`
 		Currency    string  `json:"currency"` // empty = household currency
 		Source      *string `json:"source"`
+		Event       string  `json:"event"`
 	}
 	if err := decodeJSON(r, &d); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid json")
@@ -205,16 +206,21 @@ func botAddSpending(w http.ResponseWriter, r *http.Request, app *App, aid int64)
 		writeMoneyError(w, err)
 		return
 	}
+	event, err := app.resolveEvent(ctx, aid, d.Event)
+	if err != nil {
+		writeEventError(w, err)
+		return
+	}
 	var newID int64
 	err = app.DB.QueryRow(ctx,
-		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, member_id, currency, original_amount, fx_rate) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
-		aid, d.TxDate, d.Description, catID, d.Category, idr, source, memberID, curCode, origAmount, fxRate).Scan(&newID)
+		"INSERT INTO spending (account_id, tx_date, description, category_id, category_name, amount, source, member_id, currency, original_amount, fx_rate, event) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id",
+		aid, d.TxDate, d.Description, catID, d.Category, idr, source, memberID, curCode, origAmount, fxRate, event).Scan(&newID)
 	if err != nil {
 		dbError(w, err)
 		return
 	}
 	app.awardPointsForLog(ctx, aid)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": newID, "category": d.Category})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": newID, "category": d.Category, "event": event})
 }
 
 func botRecentSpending(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
@@ -225,7 +231,7 @@ func botRecentSpending(w http.ResponseWriter, r *http.Request, app *App, aid int
 		}
 	}
 	rows, err := app.DB.Query(context.Background(),
-		"SELECT id, tx_date, description, category_name, amount FROM spending WHERE account_id=$1 ORDER BY id DESC LIMIT $2", aid, n)
+		"SELECT id, tx_date, description, category_name, amount, event FROM spending WHERE account_id=$1 ORDER BY id DESC LIMIT $2", aid, n)
 	if err != nil {
 		dbError(w, err)
 		return
@@ -242,7 +248,7 @@ func botRecentSpending(w http.ResponseWriter, r *http.Request, app *App, aid int
 func botSearchSpending(w http.ResponseWriter, r *http.Request, app *App, aid int64) {
 	q := r.URL.Query().Get("q")
 	rows, err := app.DB.Query(context.Background(),
-		"SELECT id, tx_date, description, category_name, amount FROM spending WHERE account_id=$1 AND description ILIKE $2 ORDER BY id DESC LIMIT 50",
+		"SELECT id, tx_date, description, category_name, amount, event FROM spending WHERE account_id=$1 AND description ILIKE $2 ORDER BY id DESC LIMIT 50",
 		aid, "%"+q+"%")
 	if err != nil {
 		dbError(w, err)
@@ -265,13 +271,13 @@ func scanSpendingRows(rows pgx.Rows) ([]map[string]any, bool) {
 		var id, amount int64
 		var txDate time.Time
 		var description string
-		var categoryName *string
-		if err := rows.Scan(&id, &txDate, &description, &categoryName, &amount); err != nil {
+		var categoryName, event *string
+		if err := rows.Scan(&id, &txDate, &description, &categoryName, &amount, &event); err != nil {
 			return nil, false
 		}
 		out = append(out, map[string]any{
 			"id": id, "tx_date": txDate.Format("2006-01-02"), "description": description,
-			"category_name": categoryName, "amount": amount,
+			"category_name": categoryName, "amount": amount, "event": event,
 		})
 	}
 	return out, true
